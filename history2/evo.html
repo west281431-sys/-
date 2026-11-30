@@ -1,0 +1,166 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:IB;src:url('file:///usr/share/fonts/opentype/inter/Inter-Black.otf');}
+@font-face{font-family:IX;src:url('file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf');}
+@font-face{font-family:IS;src:url('file:///usr/share/fonts/opentype/inter/Inter-SemiBold.otf');}
+html,body{margin:0;background:#000;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const W = 1080, H = 1920, FPS = 30;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let C = {}, SUBS = [], DUR = 50, IMG = {};
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, x) => a + (b - a) * x;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = x => 1 - Math.pow(1 - x, 3);
+const eInOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function font(f, s) { return `${s}px ${f}`; }
+function text(c, s, x, y, o = {}) {
+  c.save(); let sz = o.size || 60; c.font = font(o.f || 'IB', sz); c.letterSpacing = (o.ls || 0) + 'px';
+  if (o.maxW) while (c.measureText(s).width > o.maxW && sz > 10) { sz -= 2; c.font = font(o.f || 'IB', sz); }
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha *= (o.a === undefined ? 1 : o.a);
+  c.shadowColor = o.shadow || 'rgba(0,0,0,.75)'; c.shadowBlur = o.blur === undefined ? 24 : o.blur; c.shadowOffsetY = 4;
+  c.fillStyle = o.color || '#fff'; c.fillText(s, x, y); c.restore();
+}
+function wrapLines(c, s, maxW) { const ws = s.split(' '); const L = []; let cur = ''; for (const w of ws) { const tt = cur ? cur + ' ' + w : w; if (c.measureText(tt).width > maxW && cur) { L.push(cur); cur = w; } else cur = tt; } if (cur) L.push(cur); return L; }
+
+let SCENES = [];
+function build() {
+  SCENES = [
+    { img: '01_1877', at: 0, year: 1877, label: '1877', sub: 'ВЕРНЫЙ · АЛҒАШҚЫ КОМАНДА' },
+    { img: '02_1897', at: C.y1897, year: 1897, label: '1897', sub: 'ӨРТ МҰНАРАСЫ · 27,5 М' },
+    { img: '03_1918', at: C.y1918, year: 1918, label: '1918', sub: 'МЕМЛЕКЕТТІК ҚЫЗМЕТ' },
+    { img: '04_1940', at: C.y1940, year: 1940, label: '1940-ЖЖ', sub: 'АЛҒАШҚЫ ӨРТ МАШИНАЛАРЫ' },
+    { img: '05_1995', at: C.y1995, year: 1995, label: '1995', sub: 'МЕМЛЕКЕТТІК КОМИТЕТ' },
+    { img: null, at: C.y2004, year: 2004, label: '2004', sub: 'МИНИСТРЛІК МӘРТЕБЕСІ' },
+    { img: '06_2020', at: C.y2020, year: 2020, label: '2020', sub: 'ТЖМ ҚАЙТА ҚҰРЫЛДЫ' },
+    { img: '07_today', at: C.today, year: 2026, label: 'БҮГІН', sub: 'ЗАМАНАУИ ТЕХНИКА' },
+  ];
+}
+// image track: which image is shown, crossfade with dust at each image change
+function imageTrack() { return SCENES.filter(s => s.img); }
+function drawImg(name, t, t0, alpha) {
+  const im = IMG[name]; if (!im) return;
+  const z = 1.0 + .07 * clamp((t - t0) / 12);   // slow push-in
+  const dx = Math.sin((t - t0) * .15) * 6;
+  ctx.save(); ctx.globalAlpha = alpha;
+  const w = W * z, h = H * z;
+  ctx.drawImage(im, (W - w) / 2 + dx, (H - h) / 2, w, h);
+  ctx.restore();
+}
+function dust(t, at, strength) {
+  if (strength <= 0) return;
+  ctx.save();
+  for (let i = 0; i < 26; i++) {
+    const x = hash(i + at * 7) * W + Math.sin(t * 1.3 + i) * 60;
+    const y = 400 + hash(i * 3 + at) * 1300 + (t - at) * -40;
+    const r = 220 + hash(i * 5 + at) * 360;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const col = i % 3 ? '214,186,150' : '236,228,215';
+    g.addColorStop(0, `rgba(${col},${.55 * strength})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+function background(t) {
+  const tr = imageTrack();
+  let k = 0; tr.forEach((s, i) => { if (t >= s.at - .35) k = i; });
+  const cur = tr[k], prev = tr[k - 1];
+  const ta = cur.at - .35, tb = cur.at + .45;
+  const p = prev ? eInOut(seg(t, ta, tb)) : 1;
+  if (prev && p < 1) drawImg(prev.img, t, prev.at, 1);
+  drawImg(cur.img, t, cur.at, p);
+  // dust burst during the change
+  if (prev) { const d = Math.sin(Math.PI * seg(t, ta - .15, tb + .35)); dust(t, cur.at, d); }
+}
+function yearOverlay(t) {
+  let cur = null, prev = null;
+  SCENES.forEach(s => { if (t >= s.at - .3) { prev = cur; cur = s; } });
+  if (!cur || t > C.final - .1) return;
+  const ra = cur.at - .3, rb = cur.at + .25;
+  const p = seg(t, ra, rb);
+  const yv = prev ? Math.round(lerp(prev.year, cur.year, eOut(p))) : cur.year;
+  const label = p >= 1 || !prev ? cur.label : String(yv);
+  const pop = seg(t, rb, rb + .25);
+  const sc = !prev || p < 1 ? 1 : lerp(1.18, 1, eOut(pop));
+  const fadeOut = 1 - seg(t, C.final - .5, C.final - .1);
+  ctx.save(); ctx.translate(W / 2, 390); ctx.scale(sc, sc);
+  text(ctx, label, 0, 0, { f: 'IB', size: 176, ls: 2, a: seg(t, .1, .5) * fadeOut, maxW: 980 });
+  ctx.restore();
+  text(ctx, cur.sub, W / 2, 500, { f: 'IX', size: 40, ls: 3, a: seg(t, cur.at + .1, cur.at + .5) * fadeOut, maxW: 960 });
+}
+function subtitles(t) {
+  for (const [a, b, s] of SUBS) {
+    if (t < a - .1 || t > b + .3) continue;
+    const al = Math.min(seg(t, a - .1, a + .1), 1 - seg(t, b + .05, b + .3));
+    ctx.save(); ctx.font = font('IX', 38);
+    const lines = wrapLines(ctx, s, 860);
+    const lh = 50, y0 = 1400 - (lines.length - 1) * lh / 2;
+    lines.forEach((l, i) => text(ctx, l, W / 2, y0 + i * lh, { f: 'IX', size: 38, a: al, blur: 18, shadow: 'rgba(0,0,0,.95)' }));
+    ctx.restore();
+  }
+}
+function finale(t) {
+  const a = seg(t, C.final - .2, C.final + .5);
+  if (a <= 0) return;
+  ctx.save();
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `rgba(0,0,0,${.65 * a})`); g.addColorStop(.45, `rgba(0,0,0,${.25 * a})`); g.addColorStop(1, `rgba(0,0,0,${.6 * a})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  text(ctx, 'АТТЫ АРБАДАН', W / 2, 360, { f: 'IB', size: 100, ls: 2, a: seg(t, C.final, C.final + .4), maxW: 980 });
+  text(ctx, 'ТІКҰШАҚҚА ДЕЙІН', W / 2, 475, { f: 'IB', size: 100, ls: 2, a: seg(t, C.final + .45, C.final + .85), maxW: 980 });
+  const gp = seg(t, C.goal, C.goal + .35);
+  if (gp > 0) {
+    const sc = lerp(1.25, 1, eOut(gp));
+    ctx.save(); ctx.translate(W / 2, 1330); ctx.scale(sc, sc);
+    text(ctx, 'МАҚСАТ БІРЕУ', 0, -48, { f: 'IX', size: 46, ls: 8, a: gp });
+    text(ctx, 'АДАМ ӨМІРІН ҚҰТҚАРУ', 0, 40, { f: 'IB', size: 82, ls: 1, color: '#ffb347', a: gp, maxW: 980 });
+    ctx.restore();
+  }
+}
+let grain;
+function makeGrain() {
+  grain = document.createElement('canvas'); grain.width = 512; grain.height = 512;
+  const g = grain.getContext('2d'); const id = g.createImageData(512, 512);
+  for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 14; }
+  g.putImageData(id, 0, 0);
+}
+function post(t) {
+  // top/bottom gradient for legibility
+  const g = ctx.createLinearGradient(0, 0, 0, 700); g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 700);
+  const g2 = ctx.createLinearGradient(0, 1200, 0, H); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.5)');
+  ctx.fillStyle = g2; ctx.fillRect(0, 1200, W, H - 1200);
+  ctx.save(); ctx.globalCompositeOperation = 'overlay';
+  const f = Math.floor(t * FPS), ox = Math.floor(hash(f) * 512), oy = Math.floor(hash(f + 9) * 512);
+  for (let x = -ox; x < W; x += 512) for (let y = -oy; y < H; y += 512) ctx.drawImage(grain, x, y);
+  ctx.restore();
+  const fade = Math.max(1 - seg(t, 0, .35), seg(t, DUR - .7, DUR));
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
+}
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  background(t); post(t); yearOverlay(t); subtitles(t); finale(t);
+}
+window.setup = async (env, cues, subs, dur) => {
+  C = cues; SUBS = subs; DUR = dur;
+  await Promise.all(['IB', 'IX', 'IS'].map(f => document.fonts.load(`40px ${f}`, 'ӘҢҒҮҰҚӨҺІ')));
+  const names = ['01_1877', '02_1897', '03_1918', '04_1940', '05_1995', '06_2020', '07_today'];
+  await Promise.all(names.map(n => new Promise(res => { const im = new Image(); im.onload = () => { IMG[n] = im; res(); }; im.onerror = res; im.src = 'frames/' + n + '.png'; })));
+  makeGrain(); build(); return Object.keys(IMG).length;
+};
+window.renderFrame = (t) => { render(t); return cv.toDataURL('image/jpeg', 0.92); };
+</script>
+</body>
+</html>
