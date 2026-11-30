@@ -1,0 +1,476 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:IB;src:url('file:///usr/share/fonts/opentype/inter/Inter-Black.otf');}
+@font-face{font-family:IX;src:url('file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf');}
+@font-face{font-family:IS;src:url('file:///usr/share/fonts/opentype/inter/Inter-SemiBold.otf');}
+@font-face{font-family:IL;src:url('file:///usr/share/fonts/opentype/inter/Inter-Light.otf');}
+html,body{margin:0;background:#000;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const W = 1080, H = 1920, FPS = 30;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let ENV = [], C = {}, SUBS = [], DUR = 50;
+
+const ORANGE = '#ff7a1a', ORANGE2 = '#ffb347', RED = '#ff3b30', BLUE = '#2f9bff', CYAN = '#5fd4ff', ICE = '#bfefff', NAVY = '#040a17';
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, x) => a + (b - a) * x;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = x => 1 - Math.pow(1 - x, 3);
+const eInOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function win(t, a, b, fi = .35, fo = .35) { return Math.min(seg(t, a, a + fi), 1 - seg(t, b - fo, b)); }
+function env(t) { return ENV[Math.floor(t * FPS)] || 0; }
+function font(f, s) { return `${s}px ${f}`; }
+function text(c, s, x, y, o = {}) {
+  c.save(); let sz = o.size || 60; c.font = font(o.f || 'IB', sz); c.letterSpacing = (o.ls || 0) + 'px';
+  if (o.maxW) { while (c.measureText(s).width > o.maxW && sz > 10) { sz -= 2; c.font = font(o.f || 'IB', sz); } }
+  c.textAlign = o.align || 'center'; c.textBaseline = 'middle';
+  c.letterSpacing = (o.ls || 0) + 'px'; c.globalAlpha *= (o.a === undefined ? 1 : o.a);
+  if (o.glow) { c.shadowColor = o.glowColor || o.color || '#fff'; c.shadowBlur = o.glow; }
+  c.fillStyle = o.color || '#fff'; c.fillText(s, x, y); c.restore();
+}
+function wrapLines(c, s, maxW) {
+  const words = s.split(' '); const lines = []; let cur = '';
+  for (const w of words) { const test = cur ? cur + ' ' + w : w; if (c.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test; }
+  if (cur) lines.push(cur); return lines;
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+// ---------- icons ----------
+function cloud(c, x, y, s, col = '#dbe7f5') {
+  c.save(); c.fillStyle = col;
+  c.beginPath(); c.arc(x - s * .55, y + s * .1, s * .45, 0, 7); c.arc(x, y - s * .2, s * .62, 0, 7); c.arc(x + s * .6, y + s * .1, s * .42, 0, 7); c.fill();
+  rr(c, x - s * 1.0, y + s * .05, s * 2.0, s * .5, s * .25); c.fill(); c.restore();
+}
+function flake(c, x, y, s, col = ICE) {
+  c.save(); c.strokeStyle = col; c.lineWidth = Math.max(2, s * .16); c.lineCap = 'round';
+  for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; c.beginPath(); c.moveTo(x - Math.cos(a) * s, y - Math.sin(a) * s); c.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); c.stroke(); }
+  c.restore();
+}
+function drop(c, x, y, s, col = CYAN) { c.save(); c.fillStyle = col; c.beginPath(); c.moveTo(x, y - s); c.quadraticCurveTo(x + s * .7, y + s * .1, x, y + s * .6); c.quadraticCurveTo(x - s * .7, y + s * .1, x, y - s); c.fill(); c.restore(); }
+function rainSnowIcon(c, x, y, s, t) {
+  cloud(c, x, y - s * .3, s);
+  for (let k = 0; k < 3; k++) {
+    const ph = ((t * 1.4 + k / 3) % 1);
+    const xx = x - s * .6 + k * s * .6, yy = y + s * .45 + ph * s * .7;
+    c.save(); c.globalAlpha *= Math.sin(Math.PI * ph);
+    k % 2 ? flake(c, xx, yy, s * .16) : drop(c, xx, yy, s * .14);
+    c.restore();
+  }
+}
+function fogIcon(c, x, y, s, t) {
+  c.save(); c.strokeStyle = '#cfd8e6'; c.lineCap = 'round'; c.lineWidth = s * .14;
+  for (let k = 0; k < 4; k++) { const off = Math.sin(t * 1.5 + k) * s * .15; c.beginPath(); c.moveTo(x - s + off + (k % 2) * s * .2, y - s * .45 + k * s * .32); c.lineTo(x + s * .8 + off, y - s * .45 + k * s * .32); c.stroke(); }
+  c.restore();
+}
+function windIcon(c, x, y, s, col = '#e8f4ff') {
+  c.save(); c.strokeStyle = col; c.lineCap = 'round'; c.lineWidth = s * .14;
+  c.beginPath(); c.moveTo(x - s, y - s * .35); c.lineTo(x + s * .4, y - s * .35); c.arc(x + s * .4, y - s * .65, s * .3, Math.PI / 2, -Math.PI * .9, true); c.stroke();
+  c.beginPath(); c.moveTo(x - s, y + s * .05); c.lineTo(x + s * .7, y + s * .05); c.arc(x + s * .7, y + s * .35, s * .3, -Math.PI / 2, Math.PI * .9); c.stroke();
+  c.beginPath(); c.moveTo(x - s * .8, y + s * .45); c.lineTo(x + s * .1, y + s * .45); c.stroke();
+  c.restore();
+}
+function thermo(c, x, y, s, col) {
+  c.save(); c.strokeStyle = '#e8f4ff'; c.lineWidth = s * .1;
+  rr(c, x - s * .18, y - s, s * .36, s * 1.4, s * .18); c.stroke();
+  c.beginPath(); c.arc(x, y + s * .55, s * .32, 0, 7); c.fillStyle = col; c.fill(); c.stroke();
+  c.fillStyle = col; c.fillRect(x - s * .08, y - s * .4, s * .16, s * .9); c.restore();
+}
+function moon(c, x, y, s) { c.save(); c.fillStyle = '#ffe9b0'; c.shadowColor = '#ffe9b0'; c.shadowBlur = 20; c.beginPath(); c.arc(x, y, s, 0, 7); c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(x + s * .45, y - s * .3, s * .85, 0, 7); c.fill(); c.restore(); }
+function sun(c, x, y, s) { c.save(); c.fillStyle = ORANGE2; c.strokeStyle = ORANGE2; c.shadowColor = ORANGE2; c.shadowBlur = 20; c.beginPath(); c.arc(x, y, s * .5, 0, 7); c.fill(); c.lineWidth = s * .12; c.lineCap = 'round'; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; c.beginPath(); c.moveTo(x + Math.cos(a) * s * .72, y + Math.sin(a) * s * .72); c.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); c.stroke(); } c.restore(); }
+function warnTri(c, x, y, s, col = ORANGE) {
+  c.save(); c.fillStyle = col; c.shadowColor = col; c.shadowBlur = s * .5;
+  c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s * 1.05, y + s * .8); c.lineTo(x - s * 1.05, y + s * .8); c.closePath(); c.fill();
+  c.shadowBlur = 0; c.fillStyle = NAVY; rr(c, x - s * .11, y - s * .45, s * .22, s * .75, s * .1); c.fill(); c.beginPath(); c.arc(x, y + s * .55, s * .13, 0, 7); c.fill();
+  c.restore();
+}
+
+// ---------- map ----------
+const MAP_LL = [[52.95,41.78],[52.75,42.3],[52.6,42.75],[52.4,43.0],[51.6,43.2],[51.2,43.6],[51.05,43.9],[50.7,44.15],[50.25,44.4],[50.25,44.65],[50.7,44.55],[51.2,44.45],[51.5,44.55],[51.3,44.85],[51.0,45.1],[51.4,45.35],[52.0,45.4],[52.5,45.35],[53.0,45.25],[53.2,45.4],[53.7,45.5],[54.5,45.6],[55.5,45.6],[56.0,45.5],[56.0,45.0],[56.0,44.0],[56.0,43.0],[56.0,42.0],[55.9,41.3],[54.9,41.9],[54.1,42.3],[53.3,42.1],[52.95,41.78]];
+const MS = 190, MCX = 540, MCY = 770;
+const proj = (lo, la) => [MCX + (lo - 53.1) * MS * .725, MCY - (la - 43.45) * MS];
+const MAP = MAP_LL.map(([a, b]) => proj(a, b));
+function mapPathC(c) { c.beginPath(); MAP.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); }
+const Z = { W: proj(50.95, 44.25), N: proj(53.4, 45.15), C: proj(53.5, 43.75), S: proj(53.6, 42.15), E: proj(55.4, 43.4), NE: proj(55.3, 45.05), AK: proj(51.2, 43.65) };
+function partialPath(c, pts, prog) {
+  let total = 0; const L = [];
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); L.push(d); total += d; }
+  let rem = total * prog; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); let head = pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    if (rem >= L[i - 1]) { c.lineTo(pts[i][0], pts[i][1]); rem -= L[i - 1]; head = pts[i]; }
+    else { const r = rem / L[i - 1]; head = [lerp(pts[i - 1][0], pts[i][0], r), lerp(pts[i - 1][1], pts[i][1], r)]; c.lineTo(head[0], head[1]); break; }
+  }
+  return head;
+}
+function zoneGlow(c, z, r, col, a) {
+  if (a <= 0) return;
+  const g = c.createRadialGradient(z[0], z[1], 0, z[0], z[1], r);
+  g.addColorStop(0, col.replace('A', .55 * a)); g.addColorStop(1, col.replace('A', 0));
+  c.fillStyle = g; c.fillRect(z[0] - r, z[1] - r, r * 2, r * 2);
+}
+function precip(c, t, z, r, a, seed) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= a;
+  for (let i = 0; i < 70; i++) {
+    const px = z[0] + (hash(seed + i) - .5) * r * 2;
+    const sp = i % 2 ? 260 : 110;
+    const py = z[1] - r + ((hash(seed + i + 50) * r * 2 + t * sp) % (r * 2));
+    if (i % 2) { c.strokeStyle = 'rgba(140,210,255,.8)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(px, py); c.lineTo(px - 6, py + 22); c.stroke(); }
+    else flake(c, px + Math.sin(t * 2 + i) * 8, py, 6, 'rgba(235,248,255,.9)');
+  }
+  c.restore();
+}
+function fog(c, t, z, r, a, seed) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= a;
+  for (let i = 0; i < 9; i++) {
+    const y = z[1] - r * .7 + i * r * .17;
+    const x = z[0] + Math.sin(t * .4 + i * 1.3 + seed) * r * .3;
+    const g = c.createRadialGradient(x, y, 0, x, y, r * .9);
+    g.addColorStop(0, 'rgba(225,232,242,.32)'); g.addColorStop(1, 'rgba(225,232,242,0)');
+    c.fillStyle = g; c.save(); c.translate(x, y); c.scale(1, .28); c.translate(-x, -y); c.beginPath(); c.arc(x, y, r * .9, 0, 7); c.fill(); c.restore();
+  }
+  c.restore();
+}
+function windStreaks(c, t, a, strength = 1) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= a; c.lineCap = 'round';
+  for (let i = 0; i < 26; i++) {
+    const fromN = i % 3 === 0;
+    const dir = fromN ? [0, 1] : [-.7071, .7071];
+    const period = 1.6 + hash(i + 300);
+    const ph = ((t / period + hash(i + 301)) % 1);
+    const sx = 150 + hash(i + 302) * 900, sy = 260 + hash(i + 303) * 700;
+    const x = sx + dir[0] * ph * 420, y = sy + dir[1] * ph * 420;
+    const len = 90 * strength;
+    const al = Math.sin(Math.PI * ph);
+    c.strokeStyle = `rgba(230,245,255,${.65 * al})`; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x - dir[0] * len, y - dir[1] * len); c.lineTo(x, y); c.stroke();
+  }
+  c.restore();
+}
+function bigArrow(c, x, y, ang, s, col, label, a) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= a; c.translate(x, y); c.rotate(ang);
+  c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 25;
+  c.beginPath(); c.moveTo(-s, -s * .18); c.lineTo(s * .35, -s * .18); c.lineTo(s * .35, -s * .45); c.lineTo(s, 0); c.lineTo(s * .35, s * .45); c.lineTo(s * .35, s * .18); c.lineTo(-s, s * .18); c.closePath(); c.fill();
+  c.restore();
+  if (label) {
+    c.save(); c.globalAlpha *= a; c.font = font('IB', 40); const w = c.measureText(label).width + 36;
+    c.fillStyle = 'rgba(8,16,34,.85)'; rr(c, x - w / 2, y + 40, w, 60, 18); c.fill(); c.strokeStyle = col; c.lineWidth = 3; c.stroke();
+    text(c, label, x, y + 71, { f: 'IB', size: 40, color: col });
+    c.restore();
+  }
+}
+function tempTag(c, x, y, s, col, a, sc = 1) {
+  if (a <= 0) return;
+  c.save(); c.globalAlpha *= a; c.translate(x, y); c.scale(sc, sc);
+  c.font = font('IB', 60); const w = c.measureText(s).width + 50;
+  c.fillStyle = 'rgba(6,14,30,.85)'; rr(c, -w / 2, -45, w, 90, 26); c.fill(); c.strokeStyle = col; c.lineWidth = 4; c.stroke();
+  text(c, s, 0, 2, { f: 'IB', size: 60, color: col, glow: 18 });
+  c.restore();
+}
+function iconAt(c, fn, z, s, t, a) { if (a <= 0) return; c.save(); c.globalAlpha *= a; const b = 1 + .05 * Math.sin(t * 3); fn(c, z[0], z[1] - 40, s * b, t); c.restore(); }
+
+// ---------- photo ----------
+let PHOTO = null;
+const PHOTO_CROP = { cx: .5, cy: .505, r: .465 };
+const PERSON = 'ЕРЛАН НАЗАРБАЙҰЛЫ', ROLE = 'Маңғыстау облысы ТЖД ресми өкілі';
+function drawPhoto(cx, cy, r, a, t) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= a;
+  // rotating ring
+  const rg = ctx.createConicGradient(t * 1.5, cx, cy);
+  rg.addColorStop(0, ORANGE); rg.addColorStop(.5, BLUE); rg.addColorStop(1, ORANGE);
+  ctx.shadowColor = ORANGE; ctx.shadowBlur = 40;
+  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
+  if (PHOTO) {
+    const iw = PHOTO.naturalWidth, ih = PHOTO.naturalHeight;
+    const sr = Math.min(iw, ih) * PHOTO_CROP.r, sx = iw * PHOTO_CROP.cx - sr, sy = ih * PHOTO_CROP.cy - sr;
+    ctx.drawImage(PHOTO, sx, sy, sr * 2, sr * 2, cx - r, cy - r, r * 2, r * 2);
+  } else {
+    ctx.fillStyle = '#1a2c4e'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.fillStyle = '#4b6690'; ctx.beginPath(); ctx.arc(cx, cy - r * .2, r * .35, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy + r * .75, r * .6, Math.PI, 0); ctx.fill();
+  }
+  ctx.restore(); ctx.restore();
+}
+function nameBlock(cx, y, a, big = 62) {
+  if (a <= 0) return;
+  text(ctx, PERSON, cx, y, { f: 'IB', size: big, ls: 2, a, maxW: 980, glow: 20, glowColor: 'rgba(95,212,255,.6)' });
+  text(ctx, ROLE, cx, y + big * .95, { f: 'IS', size: Math.round(big * .6), color: ORANGE2, a });
+}
+
+// ---------- background, post ----------
+function background(t) {
+  const night = C.dayPrecip && t < C.dayPrecip ? 1 : (t > C.fog && t < C.wind ? .6 : 0);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#081734'); g.addColorStop(.55, '#06122a'); g.addColorStop(1, '#020509');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalAlpha = .06; ctx.strokeStyle = CYAN;
+  for (let x = 0; x < W; x += 90) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = (t * 15) % 90; y < H; y += 90) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+}
+let grain;
+function makeGrain() {
+  grain = document.createElement('canvas'); grain.width = 512; grain.height = 512;
+  const g = grain.getContext('2d'); const id = g.createImageData(512, 512);
+  for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 18; }
+  g.putImageData(id, 0, 0);
+}
+function post(t) {
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.7)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = 'overlay';
+  const f = Math.floor(t * FPS), ox = Math.floor(hash(f) * 512), oy = Math.floor(hash(f + 9) * 512);
+  for (let x = -ox; x < W; x += 512) for (let y = -oy; y < H; y += 512) ctx.drawImage(grain, x, y);
+  ctx.restore();
+  const fade = Math.max(1 - seg(t, 0, .3), seg(t, DUR - .8, DUR));
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ---------- header (persistent warning banner) ----------
+function header(t) {
+  const a = seg(t, C.intro1 - .2, C.intro1 + .3);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a * (1 - seg(t, C.careful - .3, C.careful));
+  const y = lerp(-200, 0, eOut(a));
+  ctx.fillStyle = 'rgba(10,18,36,.92)'; ctx.fillRect(0, y, W, 230);
+  // stripes
+  ctx.save(); ctx.beginPath(); ctx.rect(0, y + 214, W, 16); ctx.clip();
+  for (let k = -2; k < 40; k++) { const x = k * 40 - (t * 50) % 40; ctx.fillStyle = k % 2 ? ORANGE : '#151515'; ctx.beginPath(); ctx.moveTo(x, y + 230); ctx.lineTo(x + 20, y + 214); ctx.lineTo(x + 40, y + 214); ctx.lineTo(x + 20, y + 230); ctx.fill(); }
+  ctx.restore();
+  const blink = .65 + .35 * Math.sin(t * 6);
+  ctx.globalAlpha *= 1; warnTri(ctx, 105, y + 112, 52 * (0.95 + .05 * blink), ORANGE);
+  text(ctx, 'ТЖД ЕСКЕРТЕДІ', 190, y + 88, { f: 'IB', size: 64, align: 'left', ls: 2, color: '#fff' });
+  text(ctx, 'Маңғыстау облысы · ауа райы', 192, y + 155, { f: 'IS', size: 36, align: 'left', color: ORANGE2 });
+  drawPhoto(W - 110, y + 108, 74, 1, t);
+  ctx.restore();
+}
+
+// ---------- intro ----------
+function intro(t) {
+  const end = C.intro1 + .1;
+  if (t > end + .6) return;
+  const a = 1 - seg(t, end, end + .5);
+  ctx.save(); ctx.globalAlpha = a;
+  // red siren glows
+  const ph = Math.sin(t * Math.PI * 2.5);
+  const g1 = ctx.createRadialGradient(0, 300, 10, 0, 300, 900); g1.addColorStop(0, `rgba(255,59,48,${.45 * Math.max(0, ph)})`); g1.addColorStop(1, 'rgba(255,59,48,0)'); ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H);
+  const g2 = ctx.createRadialGradient(W, 300, 10, W, 300, 900); g2.addColorStop(0, `rgba(47,155,255,${.45 * Math.max(0, -ph)})`); g2.addColorStop(1, 'rgba(47,155,255,0)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+  const tp = eBack(seg(t, .2, .8));
+  ctx.save(); ctx.translate(W / 2, 300); ctx.scale(tp, tp); warnTri(ctx, 0, 0, 95 + env(t) * 10, ORANGE); ctx.restore();
+  const l1 = eOut(seg(t, C.intro0, C.intro0 + .5));
+  text(ctx, 'МАҢҒЫСТАУ ОБЛЫСЫ', W / 2, 470, { f: 'IX', size: 50, ls: 6, a: l1, color: '#cfe8ff' });
+  text(ctx, 'ТӨТЕНШЕ ЖАҒДАЙЛАР', W / 2, 545, { f: 'IB', size: 72, ls: 2, a: eOut(seg(t, C.intro0 + .5, C.intro0 + 1)) });
+  text(ctx, 'ДЕПАРТАМЕНТІ', W / 2, 625, { f: 'IB', size: 72, ls: 2, a: eOut(seg(t, C.intro0 + .8, C.intro0 + 1.3)) });
+  for (let k = 0; k < 3; k++) { const p = ((t * .7 + k / 3) % 1); ctx.strokeStyle = `rgba(255,122,26,${(1 - p) * .5})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(W / 2, 1180, 230 + p * 300, 0, 7); ctx.stroke(); }
+  const pp = eBack(seg(t, .4, 1.0));
+  ctx.save(); ctx.translate(W / 2, 1180); ctx.scale(pp, pp); ctx.translate(-W / 2, -1180); drawPhoto(W / 2, 1180, 230, seg(t, .4, .7), t); ctx.restore();
+  nameBlock(W / 2, 1490, eOut(seg(t, 1.0, 1.5)), 64);
+  const ep = seg(t, C.introWarn, C.introWarn + .25);
+  if (ep > 0) {
+    const sc = lerp(1.6, 1, eOut(ep));
+    ctx.save(); ctx.translate(W / 2, 765); ctx.scale(sc, sc);
+    text(ctx, 'ЕСКЕРТЕДІ!', 0, 0, { f: 'IB', size: 128, ls: 6, color: ORANGE, glow: 50, a: ep });
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// ---------- map section ----------
+function info(t, a, icon, title, big, sub, accent = CYAN) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= a;
+  const y = lerp(1330, 1250, eOut(a));
+  ctx.fillStyle = 'rgba(10,22,46,.85)'; rr(ctx, 60, y, 960, 330, 36); ctx.fill();
+  ctx.strokeStyle = accent; ctx.globalAlpha *= .6; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha /= .6;
+  ctx.fillStyle = accent; rr(ctx, 60, y + 40, 10, 250, 5); ctx.fill();
+  icon && icon(ctx, 185, y + 165, 72, t);
+  text(ctx, title, 300, y + 75, { f: 'IX', size: 36, ls: 3, align: 'left', color: accent, maxW: 680 });
+  text(ctx, big, 300, y + 165, { f: 'IB', size: 84, align: 'left', maxW: 680 });
+  if (sub) text(ctx, sub, 300, y + 255, { f: 'IS', size: 36, align: 'left', color: '#b9cbe4', maxW: 680 });
+  ctx.restore();
+}
+function mapSection(t) {
+  const a = win(t, C.intro1 + .1, C.aktau - .1, .6, .5);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  // sea waves left
+  ctx.save(); mapPathC(ctx); ctx.rect(0, 0, W, H); ctx.clip('evenodd');
+  for (let i = 0; i < 20; i++) {
+    const y = 330 + i * 40; ctx.strokeStyle = `rgba(95,212,255,${.1 + .15 * Math.sin(i + t) ** 2})`; ctx.lineWidth = 2; ctx.beginPath();
+    for (let x = 0; x <= 560; x += 12) { const yy = y + Math.sin(x * .025 + t * 2 + i) * 6; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }
+    ctx.stroke();
+  }
+  ctx.restore();
+  text(ctx, 'КАСПИЙ', 150, 1080, { f: 'IS', size: 28, ls: 10, color: CYAN, a: .6 });
+  // land
+  mapPathC(ctx); const fg = ctx.createLinearGradient(0, 300, 0, 1250); fg.addColorStop(0, 'rgba(47,155,255,.22)'); fg.addColorStop(1, 'rgba(47,155,255,.10)'); ctx.fillStyle = fg; ctx.fill();
+  // effects inside land
+  ctx.save(); mapPathC(ctx); ctx.clip();
+  const sN = win(t, C.nightPrecip, C.dayPrecip, .4, .3);
+  zoneGlow(ctx, [MCX, MCY], 700, 'rgba(95,180,255,A)', sN * .7);
+  precip(ctx, t, [MCX, MCY], 480, sN, 1);
+  const sD = win(t, C.dayPrecip, C.fog, .4, .3);
+  for (const [z, k] of [[Z.W, 10], [Z.N, 20], [Z.C, 30]]) { zoneGlow(ctx, z, 230, 'rgba(95,180,255,A)', sD); precip(ctx, t, z, 190, sD, k); }
+  const sF = win(t, C.fog, C.wind, .4, .3);
+  for (const [z, k] of [[Z.S, 1], [Z.E, 2]]) { zoneGlow(ctx, z, 250, 'rgba(220,230,245,A)', sF * .6); fog(ctx, t, z, 260, sF, k); }
+  const sG = win(t, C.gust, C.tempNight, .4, .3);
+  for (const z of [Z.W, Z.N]) zoneGlow(ctx, z, 240, 'rgba(255,122,26,A)', sG * (.7 + .3 * Math.sin(t * 6)));
+  const sTN = win(t, C.tempNight, C.tempDay, .4, .3), sTD = win(t, C.tempDay, C.aktau, .4, .3);
+  zoneGlow(ctx, [MCX, MCY], 650, 'rgba(95,212,255,A)', sTN * .5);
+  zoneGlow(ctx, Z.S, 260, 'rgba(255,150,60,A)', sTN);
+  zoneGlow(ctx, [MCX, MCY], 650, 'rgba(255,150,60,A)', sTD * .4);
+  zoneGlow(ctx, Z.NE, 240, 'rgba(95,212,255,A)', sTD);
+  ctx.restore();
+  // outline
+  ctx.save(); ctx.strokeStyle = CYAN; ctx.shadowColor = CYAN; ctx.shadowBlur = 25; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+  const pr = eInOut(seg(t, C.intro1 + .1, C.intro1 + 1.6)); partialPath(ctx, MAP, pr); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.strokeStyle = '#eafcff'; ctx.lineWidth = 2; partialPath(ctx, MAP, pr); ctx.stroke(); ctx.restore();
+  // Aktau dot
+  ctx.save(); ctx.globalAlpha *= seg(t, C.intro1 + 1.2, C.intro1 + 1.6);
+  for (let k = 0; k < 2; k++) { const p = ((t * .8 + k / 2) % 1); ctx.strokeStyle = `rgba(255,122,26,${1 - p})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(Z.AK[0], Z.AK[1], 8 + p * 45, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.arc(Z.AK[0], Z.AK[1], 9, 0, 7); ctx.fill();
+  text(ctx, 'Ақтау', Z.AK[0] + 22, Z.AK[1] + 30, { f: 'IX', size: 28, align: 'left' });
+  ctx.restore();
+  // zone icons & labels
+  iconAt(ctx, rainSnowIcon, [MCX, MCY], 70, t, sN);
+  for (const z of [Z.W, Z.N, Z.C]) iconAt(ctx, rainSnowIcon, z, 46, t, sD);
+  for (const z of [Z.S, Z.E]) iconAt(ctx, fogIcon, z, 48, t, sF);
+  // wind
+  const sW = win(t, C.wind, C.tempNight, .4, .3);
+  windStreaks(ctx, t, sW, 1 + sG * .6);
+  bigArrow(ctx, proj(55.0, 44.9)[0], proj(55.0, 44.9)[1], Math.PI * .75, 90, '#e8f4ff', null, win(t, C.wind, C.gust, .4, .3));
+  bigArrow(ctx, proj(53.4, 44.6)[0], proj(53.4, 44.6)[1], Math.PI * .5, 80, '#e8f4ff', null, win(t, C.wind, C.gust, .4, .3));
+  bigArrow(ctx, Z.W[0] + 40, Z.W[1] - 60, Math.PI * .75, 80, ORANGE, '15–20 м/с', sG);
+  bigArrow(ctx, Z.N[0], Z.N[1] - 70, Math.PI * .5, 80, ORANGE, '15–20 м/с', sG);
+  // temperature tags
+  const pop = (a0) => eBack(seg(t, a0, a0 + .4));
+  tempTag(ctx, MCX + 60, MCY - 40, '0…−5°', ICE, sTN, pop(C.tempNight));
+  tempTag(ctx, Z.S[0], Z.S[1] + 10, '+3°', ORANGE2, sTN * seg(t, C.tempNightS, C.tempNightS + .3), pop(C.tempNightS));
+  tempTag(ctx, MCX - 20, MCY + 40, '0…+5°', ORANGE2, sTD, pop(C.tempDay));
+  tempTag(ctx, Z.NE[0] - 10, Z.NE[1] + 20, '−3°', ICE, sTD * seg(t, C.tempDayNE, C.tempDayNE + .3), pop(C.tempDayNE));
+  // info cards
+  const night = (c, x, y, s, tt) => { moon(c, x - s * .55, y - s * .55, s * .35); rainSnowIcon(c, x + s * .1, y + s * .05, s * .8, tt); };
+  info(t, sN, night, 'ТҮНДЕ · БҮКІЛ ОБЛЫС', 'ЖАҢБЫР, ҚАР', '⚠ көктайғақ', CYAN);
+  info(t, sD, (c, x, y, s, tt) => { sun(c, x - s * .5, y - s * .5, s * .45); rainSnowIcon(c, x + s * .1, y + s * .05, s * .8, tt); }, 'КҮНДІЗ', 'ЖАҢБЫР, ҚАР', 'батыс · солтүстік · орталық', CYAN);
+  info(t, sF, fogIcon, 'ТҮНДЕ ЖӘНЕ ТАҢЕРТЕҢ', 'ТҰМАН', 'облыстың оңтүстігі мен шығысы', '#cfd8e6');
+  info(t, win(t, C.wind, C.gust, .4, .3), (c, x, y, s) => windIcon(c, x, y, s * .9), 'ЖЕЛ · СОЛТҮСТІК-ШЫҒЫС, СОЛТҮСТІК', '9–14 м/с', null, '#e8f4ff');
+  info(t, sG, (c, x, y, s) => { windIcon(c, x, y, s * .9, ORANGE); }, 'ЕКПІНІ · БАТЫС, СОЛТҮСТІК', '15–20 м/с', 'қатты жел', ORANGE);
+  info(t, sTN, (c, x, y, s) => { moon(c, x - s * .55, y - s * .45, s * .3); thermo(c, x + s * .2, y, s * .8, ICE); }, 'ТҮНДЕ · ТЕМПЕРАТУРА', '0…−5°', 'оңтүстікте +3°', ICE);
+  info(t, sTD, (c, x, y, s) => { sun(c, x - s * .55, y - s * .45, s * .4); thermo(c, x + s * .2, y, s * .8, ORANGE2); }, 'КҮНДІЗ · ТЕМПЕРАТУРА', '0…+5°', 'солтүстік-шығыста −3°', ORANGE2);
+  ctx.restore();
+}
+
+// ---------- Aktau ----------
+const BUILD = [];
+(function () { let x = -20, i = 0; while (x < W + 20) { const w = 70 + hash(i * 5) * 90, h = 120 + hash(i * 5 + 1) * 280; BUILD.push({ x, w, h, i }); x += w + 8; i++; } })();
+function tile(x, y, w, h, a, icon, label, val, col, t) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= a; const yy = y + (1 - eOut(a)) * 60;
+  ctx.fillStyle = 'rgba(10,22,46,.88)'; rr(ctx, x, yy, w, h, 30); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.stroke();
+  icon(ctx, x + 85, yy + h / 2, 52, t);
+  text(ctx, label, x + 160, yy + 52, { f: 'IX', size: 28, ls: 2, align: 'left', color: col, maxW: w - 185 });
+  text(ctx, val, x + 160, yy + 112, { f: 'IB', size: 50, align: 'left', maxW: w - 185 });
+  ctx.restore();
+}
+function aktau(t) {
+  const a = win(t, C.aktau - .1, C.careful, .6, .4);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  text(ctx, 'АҚТАУ ҚАЛАСЫ', W / 2, 320, { f: 'IB', size: 96, ls: 4, glow: 25, glowColor: 'rgba(95,212,255,.7)', a: eOut(seg(t, C.aktau, C.aktau + .5)) });
+  // city with clouds + precip
+  const gy = 840;
+  for (let k = 0; k < 5; k++) cloud(ctx, ((k * 260 + t * 25) % (W + 300)) - 150, 430 + (k % 2) * 50, 90, 'rgba(160,180,205,.55)');
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 460, W, gy - 460); ctx.clip(); precip(ctx, t, [W / 2, 650], 560, 1, 77); ctx.restore();
+  BUILD.forEach(b => {
+    const top = gy - b.h; const g = ctx.createLinearGradient(0, top, 0, gy); g.addColorStop(0, '#16305a'); g.addColorStop(1, '#0a1730');
+    ctx.fillStyle = g; ctx.fillRect(b.x, top, b.w, b.h); ctx.strokeStyle = 'rgba(95,212,255,.3)'; ctx.lineWidth = 2; ctx.strokeRect(b.x, top, b.w, b.h);
+    const cols = Math.max(1, Math.floor((b.w - 16) / 26)), rows = Math.floor((b.h - 30) / 40);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const on = hash(b.i * 31 + r * 7 + c) > .55; ctx.fillStyle = on ? 'rgba(255,205,110,.85)' : 'rgba(95,140,200,.18)'; ctx.fillRect(b.x + 12 + c * ((b.w - 24) / cols), top + 20 + r * 40, (b.w - 24) / cols - 8, 20); }
+  });
+  ctx.fillStyle = 'rgba(180,220,255,.25)'; ctx.fillRect(0, gy, W, 6);
+  // ice shimmer on ground
+  const ice = ctx.createLinearGradient(0, gy, 0, gy + 60); ice.addColorStop(0, 'rgba(191,239,255,.35)'); ice.addColorStop(1, 'rgba(191,239,255,0)'); ctx.fillStyle = ice; ctx.fillRect(0, gy, W, 60);
+  // tiles
+  const x1 = 60, x2 = 555, tw = 465, th = 180;
+  tile(x1, 930, tw, th, seg(t, C.aktau + .9, C.aktau + 1.3), (c, x, y, s) => cloud(c, x, y, s * .8), 'КҮН', 'БҰЛТТЫ', '#dbe7f5', t);
+  tile(x2, 930, tw, th, seg(t, C.aktauPrecip, C.aktauPrecip + .4), (c, x, y, s, tt) => rainSnowIcon(c, x, y + 8, s * .8, tt), 'ТҮНДЕ', 'ЖАҢБЫР, ҚАР', CYAN, t);
+  tile(x1, 1135, tw, th, seg(t, C.aktauIce, C.aktauIce + .4), (c, x, y, s) => { warnTri(c, x, y, s * .7, ICE); }, 'ЕСКЕРТУ', 'КӨКТАЙҒАҚ', ICE, t);
+  tile(x2, 1135, tw, th, seg(t, C.aktauWind, C.aktauWind + .4), (c, x, y, s) => windIcon(c, x, y, s * .8), 'ЖЕЛ · СШ, С', '9–14 м/с', '#e8f4ff', t);
+  tile(x1, 1340, tw, th, seg(t, C.aktauTempN, C.aktauTempN + .4), (c, x, y, s) => { moon(c, x - s * .4, y - s * .4, s * .3); thermo(c, x + s * .2, y, s * .7, ICE); }, 'ТҮНДЕ', '0…−2°', ICE, t);
+  tile(x2, 1340, tw, th, seg(t, C.aktauTempD, C.aktauTempD + .4), (c, x, y, s) => { sun(c, x - s * .4, y - s * .4, s * .4); thermo(c, x + s * .2, y, s * .7, ORANGE2); }, 'КҮНДІЗ', '+1…+3°', ORANGE2, t);
+  ctx.restore();
+}
+
+// ---------- final warning ----------
+function careful(t) {
+  const a = seg(t, C.careful - .2, C.careful + .3);
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  const ph = Math.sin(t * Math.PI * 2.5);
+  const g1 = ctx.createRadialGradient(0, 400, 10, 0, 400, 900); g1.addColorStop(0, `rgba(255,59,48,${.4 * Math.max(0, ph)})`); g1.addColorStop(1, 'rgba(255,59,48,0)'); ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H);
+  const g2 = ctx.createRadialGradient(W, 400, 10, W, 400, 900); g2.addColorStop(0, `rgba(47,155,255,${.4 * Math.max(0, -ph)})`); g2.addColorStop(1, 'rgba(47,155,255,0)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+  const sc = eBack(seg(t, C.careful, C.careful + .4));
+  ctx.save(); ctx.translate(W / 2, 340); ctx.scale(sc, sc); warnTri(ctx, 0, 0, 110, ORANGE); ctx.restore();
+  const tp = seg(t, C.careful, C.careful + .25);
+  for (let k = 0; k < 3; k++) { const p = ((t * .7 + k / 3) % 1); ctx.strokeStyle = `rgba(255,122,26,${(1 - p) * .5})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(W / 2, 1010, 220 + p * 300, 0, 7); ctx.stroke(); }
+  drawPhoto(W / 2, 1010, 220, seg(t, C.careful - .1, C.careful + .3), t);
+  nameBlock(W / 2, 1320, seg(t, C.careful + .3, C.careful + .7), 62);
+  ctx.save(); ctx.translate(W / 2, 600); const s2 = lerp(1.5, 1, eOut(tp)); ctx.scale(s2, s2);
+  text(ctx, 'САҚ БОЛЫҢЫЗДАР!', 0, 0, { f: 'IB', size: 100, ls: 2, maxW: 960, color: ORANGE, glow: 45, a: tp });
+  ctx.restore();
+  ctx.restore();
+}
+
+// ---------- subtitles ----------
+function subtitles(t) {
+  for (const [a, b, s] of SUBS) {
+    if (t < a - .1 || t > b + .3) continue;
+    const al = win(t, a - .1, b + .3, .15, .25);
+    ctx.save(); ctx.font = font('IX', 42);
+    const lines = wrapLines(ctx, s, 920); const words = s.split(' ');
+    const shown = Math.ceil(seg(t, a, b - .1) * words.length + .001);
+    const lh = 56, y0 = 1760 - (lines.length - 1) * lh / 2;
+    const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 64;
+    ctx.globalAlpha = al * .6; ctx.fillStyle = '#000'; rr(ctx, W / 2 - bw / 2, y0 - 46, bw, lines.length * lh + 36, 24); ctx.fill();
+    ctx.globalAlpha = al; let wi = 0;
+    lines.forEach((ln, li) => {
+      let x = W / 2 - ctx.measureText(ln).width / 2;
+      ln.split(' ').forEach(w => { ctx.fillStyle = wi < shown ? '#fff' : 'rgba(255,255,255,.3)'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(w, x, y0 + li * lh); x += ctx.measureText(w + ' ').width; wi++; });
+    });
+    ctx.restore();
+  }
+}
+
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  background(t);
+  intro(t); mapSection(t); aktau(t); careful(t); header(t); subtitles(t);
+  post(t);
+}
+window.setup = async (env, cues, subs, dur) => {
+  ENV = env; C = cues; SUBS = subs; DUR = dur;
+  await Promise.all(['IB', 'IX', 'IS', 'IL'].map(f => document.fonts.load(`40px ${f}`, 'ӘҢҒҮҰҚӨҺІ')));
+  makeGrain();
+  PHOTO = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'photo.jpg?' + Date.now(); });
+  return true;
+};
+window.renderFrame = (t) => { render(t); return cv.toDataURL('image/jpeg', 0.93); };
+</script>
+</body>
+</html>

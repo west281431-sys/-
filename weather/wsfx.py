@@ -11,8 +11,8 @@ import wave
 import numpy as np
 
 SR = 48000
-DUR = 61.0
-VOICE_OFFSET = 1.5
+DUR = 49.9
+VOICE_OFFSET = 0.5
 N = int(SR * DUR)
 rng = np.random.default_rng(7)
 t_all = np.arange(N) / SR
@@ -182,17 +182,18 @@ while cur < DUR - 1:
 # wind / rain ambience
 amb = fft_bandpass(rng.standard_normal(N), 300, 3000)
 lfo = 0.5 + 0.5*np.sin(2*np.pi*t_all*0.13)
-amb_env = np.clip((t_all-3)/2,0,1)*np.clip((58-t_all)/2,0,1)
+amb_env = np.clip((t_all-3)/2,0,1)*np.clip((47-t_all)/2,0,1)
 L += amb*lfo*amb_env*0.035; R += amb*(1-lfo)*amb_env*0.035
 
 for at in [0.0]: place(boom(3.0, 70, 30), at, 0.5)
-for at in [3.9, 8.9, 14.2, 18.2, 23.8, 28.9, 35.3, 40.9, 57.6]:
+for at in [4.0, 7.9, 13.2, 16.9, 22.1, 26.0, 31.4, 36.5, 47.5]:
     place(whoosh(0.9, 0.6), at, 0.45, -0.3)
-for at in [4.3, 9.4, 14.6, 18.6, 24.2, 29.4, 35.7, 41.3]:
+for at in [4.5, 8.2, 13.5, 17.1, 22.3, 26.2, 31.6, 36.8, 47.7]:
     place(ping(1320), at, 0.35)
-for at in [43.3, 44.3, 47.0, 51.8, 55.4]:
+for at in [37.7, 38.6, 40.0, 40.9, 43.3, 45.5]:
     place(pop(820), at, 0.6)
-place(shing(), 1.0, 0.35)
+place(shing(), 3.2, 0.35)
+place(boom(3.0, 70, 30), 47.7, 0.4)
 
 def reverb(x, decay=1.8, mix=0.25):
     n = int(decay*1.5*SR); ir = rng.standard_normal(n)*env_exp(n, decay/3)
@@ -202,7 +203,7 @@ def reverb(x, decay=1.8, mix=0.25):
 music_L = reverb(music_L, 2.4, .35); music_R = reverb(music_R, 2.4, .35)
 L = reverb(L, 1.5, .2); R = reverb(R, 1.5, .2)
 outL = L*.8 + music_L*.6; outR = R*.8 + music_R*.6
-fade = np.ones(N); fs = int(58.5*SR); fade[fs:] = np.linspace(1,0,N-fs)**1.5
+fade = np.ones(N); fs = int(48.4*SR); fade[fs:] = np.linspace(1,0,N-fs)**1.5
 fade[:int(.3*SR)] = np.linspace(0,1,int(.3*SR))
 outL *= fade; outR *= fade
 peak = max(np.abs(outL).max(), np.abs(outR).max())
