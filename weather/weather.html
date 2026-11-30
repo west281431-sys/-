@@ -184,9 +184,10 @@ function iconAt(c, fn, z, s, t, a) { if (a <= 0) return; c.save(); c.globalAlpha
 
 // ---------- photo ----------
 let PHOTO = null;
-const PHOTO_CROP = { cx: .5, cy: .505, r: .465 };
+const PHOTO_CROP = { cx: .5, cy: .62, r: .33 };
+const FACE_CROP = { cx: .5, cy: .55, r: .16 };
 const PERSON = 'ЕРЛАН НАЗАРБАЙҰЛЫ', ROLE = 'Маңғыстау облысы ТЖД ресми өкілі';
-function drawPhoto(cx, cy, r, a, t) {
+function drawPhoto(cx, cy, r, a, t, crop = PHOTO_CROP) {
   if (a <= 0) return;
   ctx.save(); ctx.globalAlpha *= a;
   // rotating ring
@@ -198,7 +199,7 @@ function drawPhoto(cx, cy, r, a, t) {
   ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
   if (PHOTO) {
     const iw = PHOTO.naturalWidth, ih = PHOTO.naturalHeight;
-    const sr = Math.min(iw, ih) * PHOTO_CROP.r, sx = iw * PHOTO_CROP.cx - sr, sy = ih * PHOTO_CROP.cy - sr;
+    const sr = Math.min(iw, ih) * crop.r, sx = iw * crop.cx - sr, sy = ih * crop.cy - sr;
     ctx.drawImage(PHOTO, sx, sy, sr * 2, sr * 2, cx - r, cy - r, r * 2, r * 2);
   } else {
     ctx.fillStyle = '#1a2c4e'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
@@ -257,7 +258,7 @@ function header(t) {
   ctx.globalAlpha *= 1; warnTri(ctx, 105, y + 112, 52 * (0.95 + .05 * blink), ORANGE);
   text(ctx, 'ТЖД ЕСКЕРТЕДІ', 190, y + 88, { f: 'IB', size: 64, align: 'left', ls: 2, color: '#fff' });
   text(ctx, 'Маңғыстау облысы · ауа райы', 192, y + 155, { f: 'IS', size: 36, align: 'left', color: ORANGE2 });
-  drawPhoto(W - 110, y + 108, 74, 1, t);
+  drawPhoto(W - 110, y + 108, 74, 1, t, FACE_CROP);
   ctx.restore();
 }
 
