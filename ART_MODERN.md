@@ -34,3 +34,4 @@
 - Жұмыс уақыты: 09:00–18:00, үзіліс 13:00–14:00.
 - WhatsApp / телефон: +7 778 178 25 96.
 - Сайт: `site/` (екі тілді лендинг), бір файлдық нұсқасы `site/ArtModern-sait.html`. Логотип: `site/img/logo-*.png`.
+- **Сайттың тұрақты сілтемесі:** https://artmodern-aktau.vercel.app (Vercel, Mac-тағы `~/Desktop/artmodern-aktau` папкасынан `npx vercel deploy --prod` арқылы шығарылады). QR: `qr/qr-kartochka.png`, `qr/qr-sait.png`.
