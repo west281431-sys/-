@@ -1,0 +1,419 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:IB;src:url('file:///usr/share/fonts/opentype/inter/Inter-Black.otf');}
+@font-face{font-family:IX;src:url('file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf');}
+@font-face{font-family:IS;src:url('file:///usr/share/fonts/opentype/inter/Inter-SemiBold.otf');}
+html,body{margin:0;background:#000;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const W = 1080, H = 1920, FPS = 30;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let ENV = [], C = {}, SUBS = [], DUR = 55;
+const ORANGE = '#ff7a1a', ORANGE2 = '#ffb347', CYAN = '#7fdcff', LINE = '#9fd8ff', GREEN = '#3ddc84', RED = '#ff4b3e', NAVY = '#06142c';
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, x) => a + (b - a) * x;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = x => 1 - Math.pow(1 - x, 3);
+const eInOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function win(t, a, b, fi = .35, fo = .35) { return Math.min(seg(t, a, a + fi), 1 - seg(t, b - fo, b)); }
+function env(t) { return ENV[Math.floor(t * FPS)] || 0; }
+function font(f, s) { return `${s}px ${f}`; }
+function text(c, s, x, y, o = {}) {
+  c.save(); let sz = o.size || 60; c.font = font(o.f || 'IB', sz); c.letterSpacing = (o.ls || 0) + 'px';
+  if (o.maxW) while (c.measureText(s).width > o.maxW && sz > 10) { sz -= 2; c.font = font(o.f || 'IB', sz); }
+  c.textAlign = o.align || 'center'; c.textBaseline = 'middle'; c.globalAlpha *= (o.a === undefined ? 1 : o.a);
+  if (o.glow) { c.shadowColor = o.glowColor || o.color || '#fff'; c.shadowBlur = o.glow; }
+  c.fillStyle = o.color || '#fff'; c.fillText(s, x, y); c.restore();
+}
+function wrapLines(c, s, maxW) { const ws = s.split(' '); const L = []; let cur = ''; for (const w of ws) { const tt = cur ? cur + ' ' + w : w; if (c.measureText(tt).width > maxW && cur) { L.push(cur); cur = w; } else cur = tt; } if (cur) L.push(cur); return L; }
+function para(c, s, x, y, o) { c.save(); c.font = font(o.f || 'IS', o.size); c.letterSpacing = '0px'; const L = wrapLines(c, s, o.maxW); c.restore(); L.forEach((l, i) => text(c, l, x, y + i * o.lh - (L.length - 1) * o.lh / 2, o)); return L.length; }
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function card(x, y, w, h, a, accent = LINE) {
+  ctx.save(); ctx.globalAlpha *= a;
+  ctx.fillStyle = 'rgba(10,14,40,.9)'; rr(ctx, x, y, w, h, 28); ctx.fill();
+  ctx.strokeStyle = accent; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- icons (line style) ----------
+function stroke(c, col, w) { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round'; }
+function icExit(c, x, y, s, col = GREEN) {
+  c.save(); stroke(c, col, s * .09);
+  c.strokeRect(x + s * .15, y - s * .8, s * .6, s * 1.5);           // door
+  c.fillStyle = col; c.beginPath(); c.arc(x - s * .35, y - s * .55, s * .14, 0, 7); c.fill(); // head
+  c.beginPath(); c.moveTo(x - s * .4, y - s * .35); c.lineTo(x - s * .5, y + .05 * s); c.lineTo(x - s * .2, y + s * .2); c.lineTo(x - s * .1, y + s * .65);
+  c.moveTo(x - s * .5, y + .05 * s); c.lineTo(x - s * .75, y + s * .6); c.moveTo(x - s * .42, y - s * .25); c.lineTo(x - s * .1, y - s * .1); c.moveTo(x - s * .42, y - s * .25); c.lineTo(x - s * .75, y - s * .15); c.stroke();
+  c.beginPath(); c.moveTo(x + s * .05, y); c.lineTo(x + s * .35, y); c.moveTo(x + s * .25, y - s * .1); c.lineTo(x + s * .35, y); c.lineTo(x + s * .25, y + s * .1); c.stroke();
+  c.restore();
+}
+function icDistance(c, x, y, s, col = CYAN) {
+  c.save(); stroke(c, col, s * .08);
+  c.strokeRect(x - s * .95, y - s * .6, s * .5, s * 1.2); c.strokeRect(x + s * .45, y - s * .8, s * .5, s * 1.4);
+  c.beginPath(); c.moveTo(x - s * .35, y + s * .1); c.lineTo(x + s * .35, y + s * .1); c.stroke();
+  c.beginPath(); c.moveTo(x - s * .25, y); c.lineTo(x - s * .37, y + s * .1); c.lineTo(x - s * .25, y + s * .2); c.moveTo(x + s * .25, y); c.lineTo(x + s * .37, y + s * .1); c.lineTo(x + s * .25, y + s * .2); c.stroke();
+  c.restore();
+}
+function icTruck(c, x, y, s, col = RED) {
+  c.save(); stroke(c, col, s * .08);
+  c.strokeRect(x - s * .9, y - s * .45, s * 1.1, s * .7);
+  c.beginPath(); c.moveTo(x + s * .2, y + s * .25); c.lineTo(x + s * .2, y - s * .3); c.lineTo(x + s * .6, y - s * .3); c.lineTo(x + s * .85, y); c.lineTo(x + s * .85, y + s * .25); c.closePath(); c.stroke();
+  c.beginPath(); c.moveTo(x - s * .9, y - s * .6); c.lineTo(x + s * .1, y - s * .6); c.stroke();
+  c.fillStyle = col; for (const k of [-.55, .5]) { c.beginPath(); c.arc(x + s * k, y + s * .35, s * .16, 0, 7); c.fill(); }
+  c.restore();
+}
+function icSprinkler(c, x, y, s, col = ORANGE, t = 0) {
+  c.save(); stroke(c, col, s * .08);
+  c.beginPath(); c.moveTo(x - s * .9, y - s * .7); c.lineTo(x + s * .9, y - s * .7); c.moveTo(x, y - s * .7); c.lineTo(x, y - s * .35); c.stroke();
+  c.beginPath(); c.moveTo(x - s * .25, y - s * .3); c.lineTo(x + s * .25, y - s * .3); c.stroke();
+  c.fillStyle = CYAN;
+  for (let i = 0; i < 9; i++) { const ph = ((t * 1.5 + i / 9) % 1); const ang = (i - 4) * .22; c.globalAlpha = 1 - ph; c.beginPath(); c.arc(x + Math.sin(ang) * ph * s, y - s * .25 + Math.cos(ang) * ph * s * 1.1, s * .06, 0, 7); c.fill(); }
+  c.restore();
+}
+function icDoc(c, x, y, s, col = ORANGE2) {
+  c.save(); stroke(c, col, s * .07);
+  c.beginPath(); c.moveTo(x - s * .6, y - s * .8); c.lineTo(x + s * .3, y - s * .8); c.lineTo(x + s * .6, y - s * .5); c.lineTo(x + s * .6, y + s * .8); c.lineTo(x - s * .6, y + s * .8); c.closePath(); c.stroke();
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(x - s * .38, y - s * .35 + i * s * .28); c.lineTo(x + s * .38, y - s * .35 + i * s * .28); c.stroke(); }
+  c.restore();
+}
+function icPeople(c, x, y, s, col) {
+  c.save(); c.fillStyle = col;
+  for (const [dx, sc] of [[-.45, .8], [.45, .8], [0, 1]]) { const xx = x + dx * s, ss = s * sc; c.beginPath(); c.arc(xx, y - ss * .45, ss * .22, 0, 7); c.fill(); c.beginPath(); c.moveTo(xx - ss * .38, y + ss * .45); c.quadraticCurveTo(xx - ss * .38, y - ss * .15, xx, y - ss * .15); c.quadraticCurveTo(xx + ss * .38, y - ss * .15, xx + ss * .38, y + ss * .45); c.fill(); }
+  c.restore();
+}
+function stamp(c, x, y, s, a, label1, label2, col = RED) {
+  if (a <= 0) return;
+  const sc = lerp(2.2, 1, eOut(seg(a, 0, 1)));
+  c.save(); c.globalAlpha *= clamp(a * 2); c.translate(x, y); c.rotate(-.12); c.scale(sc, sc);
+  stroke(c, col, 8); rr(c, -s, -s * .38, s * 2, s * .76, 22); c.stroke();
+  c.lineWidth = 3; rr(c, -s + 14, -s * .38 + 14, s * 2 - 28, s * .76 - 28, 14); c.stroke();
+  text(c, label1, 0, -s * .1, { f: 'IB', size: s * .2, color: col, ls: 3, maxW: s * 1.75 });
+  text(c, label2, 0, s * .15, { f: 'IX', size: s * .12, color: col, ls: 2, maxW: s * 1.75 });
+  c.restore();
+}
+
+// ---------- background ----------
+const SKY = [];
+(function () { let x = -30, i = 0; while (x < 1110) { const w = 50 + hash(i * 3.1) * 90, h = 120 + hash(i * 7.7) * 330; SKY.push({ x, w, h, i }); x += w + 6 + hash(i) * 10; i++; } })();
+const SKY2 = [];
+(function () { let x = -30, i = 0; while (x < 1110) { const w = 40 + hash(i * 5.3 + 9) * 70, h = 80 + hash(i * 2.9 + 4) * 220; SKY2.push({ x, w, h, i }); x += w + 4; i++; } })();
+const HZ = 1300;
+function background(t) {
+  // evening sky
+  const g = ctx.createLinearGradient(0, 0, 0, HZ);
+  g.addColorStop(0, '#0b1230'); g.addColorStop(.38, '#2a2156'); g.addColorStop(.62, '#6b3266'); g.addColorStop(.82, '#d0574a'); g.addColorStop(1, '#ffa04d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, HZ);
+  // sun glow at horizon
+  const sg = ctx.createRadialGradient(780, HZ - 40, 10, 780, HZ - 40, 520);
+  sg.addColorStop(0, 'rgba(255,210,140,.85)'); sg.addColorStop(.25, 'rgba(255,150,80,.35)'); sg.addColorStop(1, 'rgba(255,120,60,0)');
+  ctx.fillStyle = sg; ctx.fillRect(0, 0, W, HZ + 200);
+  // stars
+  ctx.save(); for (let i = 0; i < 60; i++) { const x = hash(i + 1) * W, y = hash(i + 2) * 520; ctx.globalAlpha = (.25 + .5 * hash(i + 3)) * (.6 + .4 * Math.sin(t * 2 + i)); ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 2, 2); } ctx.restore();
+  // far skyline (hazy)
+  ctx.save(); ctx.fillStyle = 'rgba(70,40,90,.75)';
+  SKY2.forEach(b => ctx.fillRect(b.x, HZ - b.h, b.w, b.h));
+  // near skyline with lit windows
+  SKY.forEach(b => {
+    ctx.fillStyle = '#1a1433'; ctx.fillRect(b.x, HZ - b.h, b.w, b.h);
+    for (let y = HZ - b.h + 16; y < HZ - 12; y += 26) for (let x = b.x + 8; x < b.x + b.w - 12; x += 18) {
+      const k = hash(b.i * 131 + x * .7 + y * .3); if (k > .55) { ctx.fillStyle = k > .85 ? 'rgba(255,214,140,.85)' : 'rgba(255,190,110,.45)'; ctx.fillRect(x, y, 8, 12); }
+    }
+  });
+  ctx.restore();
+  // dim veil so foreground graphics stay readable
+  const veil = ctx.createLinearGradient(0, 0, 0, HZ); veil.addColorStop(0, 'rgba(6,10,30,.35)'); veil.addColorStop(1, 'rgba(6,10,30,.25)');
+  ctx.fillStyle = veil; ctx.fillRect(0, 0, W, HZ);
+  // ground
+  const gg = ctx.createLinearGradient(0, HZ, 0, H); gg.addColorStop(0, '#1b1526'); gg.addColorStop(1, '#07060c');
+  ctx.fillStyle = gg; ctx.fillRect(0, HZ, W, H - HZ);
+  ctx.fillStyle = 'rgba(255,170,90,.35)'; ctx.fillRect(0, HZ, W, 3);
+}
+let grain;
+function makeGrain() { grain = document.createElement('canvas'); grain.width = 512; grain.height = 512; const g = grain.getContext('2d'); const id = g.createImageData(512, 512); for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 14; } g.putImageData(id, 0, 0); }
+function post(t) {
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = 'overlay'; const f = Math.floor(t * FPS), ox = Math.floor(hash(f) * 512), oy = Math.floor(hash(f + 9) * 512);
+  for (let x = -ox; x < W; x += 512) for (let y = -oy; y < H; y += 512) ctx.drawImage(grain, x, y); ctx.restore();
+  for (const ft of [C.h28 + .1, C.dept, C.biz, C.final]) { const d = t - ft; if (d > 0 && d < .35) { ctx.fillStyle = `rgba(255,255,255,${(1 - d / .35) * .25})`; ctx.fillRect(0, 0, W, H); } }
+  const fade = Math.max(1 - seg(t, 0, .3), seg(t, DUR - .7, DUR)); if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ---------- S1: hook ----------
+function sHook(t) {
+  const end = C.dept; if (t > end + .4) return;
+  const a = 1 - seg(t, end - .1, end + .3);
+  ctx.save(); ctx.globalAlpha = a;
+  // question
+  const q = eBack(seg(t, .3, .8));
+  const qUp = eInOut(seg(t, .6, 1.1));
+  ctx.save(); ctx.translate(W / 2, lerp(820, 330, qUp)); ctx.scale(lerp(q, .55, qUp), lerp(q, .55, qUp));
+  text(ctx, 'СІЗ БІЛЕСІЗ', 0, -70, { f: 'IB', size: 120, ls: 2 });
+  text(ctx, 'БЕ?', 0, 60, { f: 'IB', size: 150, ls: 4, color: ORANGE, glow: 40 });
+  ctx.restore();
+  // construction: tower crane + building growing floor by floor, small houses below 28 m
+  const ground = 1290, mPx = 20;               // 1 m = 22 px
+  const y28 = ground - 28 * mPx;               // 28 m line
+  const bs = seg(t, .9, C.h28 + 2.0);          // build progress
+  const meters = 36 * eInOut(bs);
+  const floorsF = meters / 3;                  // 3 m per floor
+  const bx = 330, bw = 300;
+  // small buildings (stay below 28 m)
+  const smalls = [[150, 170, 12], [830, 150, 18], [990, 110, 9]];
+  smalls.forEach(([x, w, h], i) => {
+    const p = eOut(seg(t, .5 + i * .2, 1.2 + i * .2)); const hh = h * mPx * p;
+    ctx.fillStyle = 'rgba(127,220,255,.10)'; ctx.fillRect(x - w / 2, ground - hh, w, hh);
+    stroke(ctx, LINE, 3); ctx.strokeRect(x - w / 2, ground - hh, w, hh);
+    ctx.lineWidth = 1.5; for (let f = 1; f * 3 * mPx < hh; f++) { ctx.beginPath(); ctx.moveTo(x - w / 2, ground - f * 3 * mPx); ctx.lineTo(x + w / 2, ground - f * 3 * mPx); ctx.stroke(); }
+    if (p > .9) text(ctx, h + ' м', x, ground - hh - 26, { f: 'IX', size: 30, color: LINE });
+  });
+  // 28 m line
+  const la = seg(t, .8, 1.3);
+  ctx.save(); ctx.globalAlpha *= la; ctx.setLineDash([18, 12]); stroke(ctx, ORANGE, 4); ctx.beginPath(); ctx.moveTo(60, y28); ctx.lineTo(1020, y28); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(6,20,44,.85)'; rr(ctx, 860, y28 - 70, 150, 58, 14); ctx.fill();
+  text(ctx, '28 м', 935, y28 - 41, { f: 'IB', size: 46, color: ORANGE, glow: 16 }); ctx.restore();
+  // ground
+  stroke(ctx, LINE, 3); ctx.beginPath(); ctx.moveTo(40, ground); ctx.lineTo(1040, ground); ctx.stroke();
+  // main building, floor by floor
+  const over = meters > 28;
+  const fl = Math.floor(floorsF), part = floorsF - fl;
+  const flashA = over ? Math.exp(-(t - (C.h28 + 2.0 - (36 - 28) / 36 * (C.h28 + 1.1))) * 4) : 0;
+  for (let f = 0; f <= fl; f++) {
+    const h = 3 * mPx; let y = ground - (f + 1) * h;
+    let alpha = 1, drop = 0;
+    if (f === fl) { alpha = part; drop = (1 - eOut(part)) * -90; if (part <= 0) continue; }
+    const fOver = (f + 1) * 3 > 28;
+    ctx.save(); ctx.globalAlpha *= alpha;
+    ctx.fillStyle = fOver && over ? 'rgba(255,122,26,.30)' : (over ? 'rgba(255,122,26,.16)' : 'rgba(127,220,255,.14)');
+    ctx.fillRect(bx, y + drop, bw, h);
+    stroke(ctx, over ? ORANGE2 : LINE, 3); ctx.strokeRect(bx, y + drop, bw, h);
+    ctx.lineWidth = 1.5; for (let k = 0; k < 4; k++) ctx.strokeRect(bx + 18 + k * 72, y + drop + 18, 46, 30);
+    ctx.restore();
+  }
+  // tower crane
+  const topY = ground - meters * mPx;
+  const cx = 700, mastTop = Math.max(470, Math.min(y28 - 170, topY - 90));
+  ctx.save(); stroke(ctx, '#ffd166', 4);
+  ctx.beginPath(); ctx.moveTo(cx - 14, ground); ctx.lineTo(cx - 14, mastTop); ctx.moveTo(cx + 14, ground); ctx.lineTo(cx + 14, mastTop); ctx.stroke();
+  ctx.lineWidth = 2; for (let y = ground; y > mastTop; y -= 40) { ctx.beginPath(); ctx.moveTo(cx - 14, y); ctx.lineTo(cx + 14, y - 40); ctx.stroke(); }
+  ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx - 300, mastTop); ctx.lineTo(cx + 150, mastTop); ctx.moveTo(cx, mastTop - 40); ctx.lineTo(cx - 300, mastTop); ctx.moveTo(cx, mastTop - 40); ctx.lineTo(cx + 150, mastTop); ctx.stroke();
+  ctx.fillStyle = '#ffd166'; ctx.fillRect(cx + 100, mastTop, 50, 30);
+  // hook + block, swings down to the building top
+  const hx = bx + bw / 2 + Math.sin(t * 2) * 12; const hy = lerp(mastTop + 40, topY - 40, .5 + .5 * Math.sin(t * 3.1));
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx, mastTop); ctx.lineTo(hx, hy); ctx.stroke();
+  if (bs < 1) { ctx.fillStyle = 'rgba(255,209,102,.8)'; ctx.fillRect(hx - 40, hy, 80, 26); }
+  ctx.restore();
+  // ruler with live meters
+  stroke(ctx, LINE, 3); ctx.beginPath(); ctx.moveTo(290, ground); ctx.lineTo(290, topY); ctx.stroke();
+  for (let m = 0; m <= meters; m += 3) { ctx.beginPath(); ctx.moveTo(275, ground - m * mPx); ctx.lineTo(305, ground - m * mPx); ctx.stroke(); }
+  if (meters > .5) {
+    ctx.fillStyle = 'rgba(6,20,44,.9)'; rr(ctx, 130, topY - 30, 140, 60, 14); ctx.fill();
+    text(ctx, Math.round(meters) + ' м', 200, topY, { f: 'IB', size: 42, color: over ? ORANGE2 : '#fff' });
+  }
+  // flash when crossing 28 m
+  if (flashA > 0 && flashA < 1.01) { ctx.save(); ctx.globalAlpha *= flashA; ctx.strokeStyle = ORANGE; ctx.lineWidth = 10; ctx.shadowColor = ORANGE; ctx.shadowBlur = 40; ctx.beginPath(); ctx.moveTo(60, y28); ctx.lineTo(1020, y28); ctx.stroke(); ctx.restore(); }
+  // stamp + note
+  const sp = seg(t, C.hConcl, C.hConcl + .45);
+  if (sp > 0) {
+    stamp(ctx, 550, 700, 250, sp, 'ҚОРЫТЫНДЫ', 'МІНДЕТТІ', RED);
+  }
+  ctx.restore();
+}
+
+// ---------- S2: department + design stage ----------
+function sDesign(t) {
+  const a = win(t, C.dept - .1, C.checklist - .1, .35, .35); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  // banner
+  card(70, 290, 940, 170, 1, ORANGE);
+  text(ctx, 'МАҢҒЫСТАУ ОБЛЫСЫ ТЖД', W / 2, 345, { f: 'IB', size: 54, maxW: 880 });
+  text(ctx, 'ЕСКЕРТЕДІ', W / 2, 410, { f: 'IB', size: 54, color: ORANGE, ls: 8, glow: 20 });
+  // stages: ЖОБА → ҚҰРЫЛЫС → ПАЙДАЛАНУ
+  const st = [['ЖОБА', 'design'], ['ҚҰРЫЛЫС', 'build'], ['ПАЙДАЛАНУ', 'use']];
+  const p = seg(t, C.design - .6, C.design + .4);
+  st.forEach(([lab], i) => {
+    const x = 210 + i * 330, y = 700;
+    const on = i === 0 && t > C.design;
+    const ap = eBack(seg(t, C.dept + .5 + i * .25, C.dept + .9 + i * .25));
+    ctx.save(); ctx.globalAlpha *= clamp(ap);
+    ctx.translate(x, y); ctx.scale(ap * (on ? 1.15 : 1), ap * (on ? 1.15 : 1));
+    ctx.fillStyle = on ? 'rgba(255,122,26,.25)' : 'rgba(8,28,60,.9)'; ctx.beginPath(); ctx.arc(0, 0, 115, 0, 7); ctx.fill();
+    stroke(ctx, on ? ORANGE : LINE, on ? 6 : 3); ctx.beginPath(); ctx.arc(0, 0, 115, 0, 7); ctx.stroke();
+    if (i === 0) icDoc(ctx, 0, -10, 55, on ? ORANGE2 : LINE);
+    if (i === 1) { stroke(ctx, LINE, 6); ctx.strokeRect(-45, -50, 90, 90); ctx.beginPath(); ctx.moveTo(-45, -5); ctx.lineTo(45, -5); ctx.moveTo(0, -50); ctx.lineTo(0, 40); ctx.stroke(); }
+    if (i === 2) { stroke(ctx, LINE, 6); ctx.beginPath(); ctx.moveTo(-50, 40); ctx.lineTo(-50, -15); ctx.lineTo(0, -55); ctx.lineTo(50, -15); ctx.lineTo(50, 40); ctx.closePath(); ctx.stroke(); }
+    ctx.restore();
+    text(ctx, lab, x, y + 160, { f: 'IB', size: 40, color: on ? ORANGE2 : '#fff', a: clamp(ap) });
+    if (i < 2) { ctx.save(); ctx.globalAlpha *= clamp(ap); stroke(ctx, LINE, 4); ctx.beginPath(); ctx.moveTo(x + 135, y); ctx.lineTo(x + 195, y); ctx.lineTo(x + 180, y - 12); ctx.moveTo(x + 195, y); ctx.lineTo(x + 180, y + 12); ctx.stroke(); ctx.restore(); }
+  });
+  const mp = eOut(seg(t, C.design, C.design + .5));
+  text(ctx, 'ӨРТ ҚАУІПСІЗДІГІ', W / 2, 1010, { f: 'IB', size: 70, a: mp });
+  text(ctx, 'ЖОБАЛАУДАН БАСТАЛАДЫ', W / 2, 1095, { f: 'IB', size: 70, color: ORANGE, glow: 25, a: mp, maxW: 960 });
+  // pencil underline
+  const lp = seg(t, C.design + .4, C.design + 1.2);
+  stroke(ctx, ORANGE2, 6); ctx.beginPath(); ctx.moveTo(160, 1150); ctx.lineTo(160 + 760 * lp, 1150 + Math.sin(lp * 9) * 3); ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- S3: checklist ----------
+function sChecklist(t) {
+  const a = win(t, C.checklist - .1, C.reg - .1, .35, .35); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  text(ctx, 'ЖОБАДА ЕСКЕРІҢІЗ', W / 2, 330, { f: 'IB', size: 66, color: ORANGE, glow: 20, a: seg(t, C.checklist, C.checklist + .4) });
+  const items = [
+    [C.i1, icExit, 'Эвакуациялық жолдар', 'мен шығу есіктері', GREEN],
+    [C.i2, icDistance, 'Өртке қарсы', 'арақашықтықтар', CYAN],
+    [C.i3, icTruck, 'Өрт техникасының', 'кіреберіс жолдары', RED],
+    [C.i4, (c, x, y, s, col) => icSprinkler(c, x, y, s, col, t), 'Өртке қарсы', 'қорғаныс жүйелері', ORANGE],
+  ];
+  items.forEach(([at, ic, l1, l2, col], i) => {
+    const p = eOut(seg(t, at - .15, at + .35)); if (p <= 0) return;
+    const y = 430 + i * 218;
+    ctx.save(); ctx.globalAlpha *= p; ctx.translate((1 - p) * -120, 0);
+    card(80, y, 860, 195, 1, col);
+    ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.beginPath(); ctx.arc(200, y + 102, 78, 0, 7); ctx.fill();
+    ic(ctx, 200, y + 105, 62, col);
+    text(ctx, l1, 320, y + 75, { f: 'IB', size: 44, align: 'left', maxW: 500 });
+    text(ctx, l2, 320, y + 130, { f: 'IS', size: 38, align: 'left', color: '#cfe8ff', maxW: 500 });
+    // check mark
+    const ck = seg(t, at + .3, at + .6);
+    if (ck > 0) { stroke(ctx, GREEN, 9); ctx.beginPath(); ctx.moveTo(860, y + 100); ctx.lineTo(860 + 18 * Math.min(1, ck * 2), y + 100 + 18 * Math.min(1, ck * 2)); if (ck > .5) ctx.lineTo(888 + 36 * (ck - .5) * 2, y + 118 - 40 * (ck - .5) * 2); ctx.stroke(); }
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+// ---------- S4: regulation ----------
+function sReg(t) {
+  const a = win(t, C.reg - .1, C.biz - .1, .35, .35); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  const p = eBack(seg(t, C.reg, C.reg + .5));
+  ctx.save(); ctx.translate(W / 2, 760); ctx.scale(p, p); ctx.rotate(-.03);
+  ctx.fillStyle = '#f4efe4'; rr(ctx, -330, -400, 660, 760, 18); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 9; i++) ctx.fillRect(-260, 60 + i * 30, 520 - (i % 3) * 80, 8);
+  text(ctx, 'ҚР ТЖМ', 0, -320, { f: 'IX', size: 36, color: '#1c2a44', ls: 4 });
+  text(ctx, '№405 БҰЙРЫҒЫ', 0, -255, { f: 'IB', size: 66, color: '#c0331b' });
+  text(ctx, 'ТЕХНИКАЛЫҚ РЕГЛАМЕНТ', 0, -165, { f: 'IX', size: 34, color: '#1c2a44', ls: 3 });
+  ['«Өрт қауіпсіздігіне', 'қойылатын жалпы', 'талаптар»'].forEach((l, i) => text(ctx, l, 0, -90 + i * 54, { f: 'IB', size: 46, color: '#1c2a44' }));
+  ctx.restore();
+  const np = eOut(seg(t, C.regNorms, C.regNorms + .4));
+  card(150, 1210, 780, 120, np, LINE);
+  text(ctx, '+ құрылыс нормалары', W / 2, 1270, { f: 'IB', size: 46, a: np, color: CYAN });
+  ctx.restore();
+}
+
+// ---------- S5: business ----------
+function sBiz(t) {
+  const a = win(t, C.biz - .1, C.check - .1, .35, .35); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  const hp = eBack(seg(t, C.biz, C.biz + .4));
+  ctx.save(); ctx.translate(W / 2, 330); ctx.scale(hp, hp);
+  text(ctx, 'КӘСІПКЕРЛЕР НАЗАРЫНА!', 0, 0, { f: 'IB', size: 68, color: ORANGE, glow: 25, maxW: 980 }); ctx.restore();
+  // group 100+
+  const g1 = eOut(seg(t, C.bizList - .2, C.bizList + .4));
+  card(70, 430, 940, 470, g1, ORANGE);
+  ctx.save(); ctx.globalAlpha *= g1;
+  icPeople(ctx, 170, 505, 55, ORANGE2); text(ctx, '100 ЖӘНЕ ОДАН КӨП АДАМ', 240, 500, { f: 'IB', size: 42, align: 'left', color: ORANGE2, maxW: 740 });
+  const L1 = ['сауда', 'қоғамдық тамақтану', 'тұрмыстық қызмет', 'спорт, сауықтыру', 'мәдени-ағарту', 'ойын-сауық орындары', 'вокзалдар', 'ғибадат үйлері'];
+  L1.forEach((s, i) => { const col = i % 2, row = Math.floor(i / 2); const ap = seg(t, C.bizList + .1 + i * .12, C.bizList + .4 + i * .12);
+    text(ctx, '• ' + s, 120 + col * 450, 590 + row * 72, { f: 'IS', size: 36, align: 'left', a: ap, maxW: 420 }); });
+  ctx.restore();
+  // group 25+
+  const g2 = eOut(seg(t, C.bizList + 1.4, C.bizList + 1.9));
+  card(70, 930, 940, 260, g2, CYAN);
+  ctx.save(); ctx.globalAlpha *= g2;
+  icPeople(ctx, 170, 1005, 55, CYAN); text(ctx, '25 ЖӘНЕ ОДАН КӨП АДАМ', 240, 1000, { f: 'IB', size: 42, align: 'left', color: CYAN, maxW: 740 });
+  ['денсаулық сақтау', 'білім беру', 'қонақ үйлер'].forEach((s, i) => text(ctx, '• ' + s, 120 + (i % 2) * 450, 1090 + Math.floor(i / 2) * 64, { f: 'IS', size: 36, align: 'left', a: seg(t, C.bizList + 1.7 + i * .15, C.bizList + 2 + i * .15) }));
+  ctx.restore();
+  // plus > 28 m
+  const g3 = eOut(seg(t, C.bizList + 2.4, C.bizList + 2.9));
+  card(70, 1220, 940, 110, g3, ORANGE);
+  text(ctx, '+ биіктігі 28 метрден асатын ғимараттар', W / 2, 1275, { f: 'IX', size: 38, a: g3, maxW: 880 });
+  ctx.restore();
+}
+
+// ---------- S6: inspection & conclusion ----------
+function sCheck(t) {
+  const a = win(t, C.check - .1, C.final - .1, .35, .35); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  text(ctx, 'ӨРТ-ТЕХНИКАЛЫҚ', W / 2, 330, { f: 'IB', size: 70, a: seg(t, C.check, C.check + .4) });
+  text(ctx, 'ТЕКСЕРУ', W / 2, 415, { f: 'IB', size: 70, color: ORANGE, glow: 20, a: seg(t, C.check + .2, C.check + .6) });
+  // building with magnifier scan
+  const bx = 340, by = 560, bw = 400, bh = 520;
+  ctx.save(); ctx.fillStyle = 'rgba(127,220,255,.1)'; ctx.fillRect(bx, by, bw, bh); stroke(ctx, LINE, 4); ctx.strokeRect(bx, by, bw, bh);
+  ctx.lineWidth = 1.5; for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(bx, by + i * 65); ctx.lineTo(bx + bw, by + i * 65); ctx.stroke(); }
+  const sy = by + ((t - C.check) * 260 % bh);
+  const g = ctx.createLinearGradient(0, sy - 60, 0, sy); g.addColorStop(0, 'rgba(61,220,132,0)'); g.addColorStop(1, 'rgba(61,220,132,.45)');
+  ctx.fillStyle = g; ctx.fillRect(bx, sy - 60, bw, 60); stroke(ctx, GREEN, 4); ctx.beginPath(); ctx.moveTo(bx - 20, sy); ctx.lineTo(bx + bw + 20, sy); ctx.stroke();
+  ctx.restore();
+  const sp = seg(t, C.checkStamp, C.checkStamp + .45);
+  stamp(ctx, W / 2, 830, 260, sp, 'ҚОРЫТЫНДЫ', 'ӨРТ ҚАУІПСІЗДІГІ ТАЛАПТАРЫНА СӘЙКЕС', GREEN);
+  const dp = eOut(seg(t, C.checkDoc, C.checkDoc + .4));
+  card(90, 1160, 900, 170, dp, ORANGE2);
+  text(ctx, 'ҚР ТЖМ 2025 жылғы 26 тамыздағы', W / 2, 1215, { f: 'IS', size: 36, a: dp, color: '#cfe8ff', maxW: 840 });
+  text(ctx, '№359 БҰЙРЫҒЫ', W / 2, 1280, { f: 'IB', size: 56, a: dp, color: ORANGE2 });
+  ctx.restore();
+}
+
+// ---------- S7: final ----------
+function sFinal(t) {
+  const a = seg(t, C.final - .1, C.final + .3); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  // blueprint building transforms to solid
+  const p = eOut(seg(t, C.final, C.final + 1.4));
+  const bx = 330, by = 560, bw = 420, bh = 560;
+  ctx.fillStyle = `rgba(255,122,26,${.15 + .2 * p})`; ctx.fillRect(bx, by + bh * (1 - p), bw, bh * p);
+  stroke(ctx, ORANGE2, 5); ctx.strokeRect(bx, by, bw, bh);
+  ctx.lineWidth = 2; for (let i = 1; i < 9; i++) { ctx.beginPath(); ctx.moveTo(bx, by + i * 62); ctx.lineTo(bx + bw, by + i * 62); ctx.stroke(); }
+  // shield check
+  const sp = eBack(seg(t, C.final + .8, C.final + 1.3));
+  ctx.save(); ctx.translate(W / 2, 840); ctx.scale(sp, sp);
+  ctx.fillStyle = GREEN; ctx.shadowColor = GREEN; ctx.shadowBlur = 40;
+  ctx.beginPath(); ctx.moveTo(0, -110); ctx.lineTo(95, -75); ctx.lineTo(85, 30); ctx.quadraticCurveTo(60, 95, 0, 125); ctx.quadraticCurveTo(-60, 95, -85, 30); ctx.lineTo(-95, -75); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0; stroke(ctx, '#06281a', 16); ctx.beginPath(); ctx.moveTo(-40, 5); ctx.lineTo(-8, 40); ctx.lineTo(48, -30); ctx.stroke();
+  ctx.restore();
+  text(ctx, 'ҚАУІПСІЗ ҚҰРЫЛЫС —', W / 2, 340, { f: 'IB', size: 70, a: seg(t, C.final, C.final + .4), maxW: 980 });
+  text(ctx, 'САПАЛЫ ЖОБАДАН', W / 2, 425, { f: 'IB', size: 70, color: ORANGE, glow: 25, a: seg(t, C.final + .3, C.final + .7), maxW: 980 });
+  text(ctx, 'БАСТАЛАДЫ!', W / 2, 505, { f: 'IB', size: 70, color: ORANGE, glow: 25, a: seg(t, C.final + .5, C.final + .9) });
+  text(ctx, 'Маңғыстау облысы', W / 2, 1380, { f: 'IS', size: 40, color: '#cfe8ff', a: seg(t, C.final + 1.2, C.final + 1.6) });
+  text(ctx, 'Төтенше жағдайлар департаменті', W / 2, 1435, { f: 'IS', size: 40, color: '#cfe8ff', a: seg(t, C.final + 1.3, C.final + 1.7) });
+  ctx.restore();
+}
+
+function subtitles(t) {
+  for (const [a, b, s] of SUBS) {
+    if (t < a - .1 || t > b + .3) continue;
+    const al = Math.min(seg(t, a - .1, a + .1), 1 - seg(t, b + .05, b + .3));
+    ctx.save(); ctx.font = font('IX', 34); const lines = wrapLines(ctx, s, 960); const words = s.split(' ');
+    const shown = Math.ceil(seg(t, a, b - .1) * words.length + .001); const lh = 44, y0 = 1425 - (lines.length - 1) * lh / 2;
+    ctx.globalAlpha = al; let wi = 0;
+    const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 50;
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(ctx, W / 2 - bw / 2, y0 - 36, bw, lines.length * lh + 26, 18); ctx.fill();
+    lines.forEach((ln, li) => { let x = W / 2 - ctx.measureText(ln).width / 2; ln.split(' ').forEach(w => { ctx.fillStyle = wi < shown ? '#fff' : 'rgba(255,255,255,.35)'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(w, x, y0 + li * lh); x += ctx.measureText(w + ' ').width; wi++; }); });
+    ctx.restore();
+  }
+}
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  background(t);
+  sHook(t); sDesign(t); sChecklist(t); sReg(t); sBiz(t); sCheck(t); sFinal(t);
+  subtitles(t); post(t);
+}
+window.setup = async (env, cues, subs, dur) => {
+  ENV = env; C = cues; SUBS = subs; DUR = dur;
+  await Promise.all(['IB', 'IX', 'IS'].map(f => document.fonts.load(`40px ${f}`, 'ӘҢҒҮҰҚӨҺІ')));
+  makeGrain(); return true;
+};
+window.renderFrame = (t) => { render(t); return cv.toDataURL('image/jpeg', 0.92); };
+</script>
+</body>
+</html>
