@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:IB;src:url('file:///usr/share/fonts/opentype/inter/Inter-Black.otf');}
+@font-face{font-family:IX;src:url('file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf');}
+@font-face{font-family:IS;src:url('file:///usr/share/fonts/opentype/inter/Inter-SemiBold.otf');}
+html,body{margin:0;background:#000;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const W = 1920, H = 1080;
+const c = document.getElementById('c').getContext('2d');
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function rr(x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+async function draw(cfg) {
+  await Promise.all(['IB', 'IX', 'IS'].map(f => document.fonts.load(`40px ${f}`, 'ӘҢҒҮҰҚӨҺІ')));
+  const host = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = 'src/host_cut.png'; });
+
+  // ---- background: deep navy with central glow (like the show intro) ----
+  const g = c.createRadialGradient(760, 520, 40, 760, 520, 1200);
+  g.addColorStop(0, '#1f4a86'); g.addColorStop(.35, '#0f2a55'); g.addColorStop(.75, '#06132b'); g.addColorStop(1, '#02060f');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // faint concentric rings (generic, not an emblem)
+  c.save(); c.strokeStyle = 'rgba(140,190,255,.07)';
+  for (let r = 90; r < 900; r += 70) { c.lineWidth = r % 140 ? 2 : 5; c.beginPath(); c.arc(760, 520, r, 0, 7); c.stroke(); }
+  c.restore();
+  // fire glow from bottom
+  const fg = c.createRadialGradient(700, 1180, 50, 700, 1180, 900);
+  fg.addColorStop(0, 'rgba(255,120,30,.75)'); fg.addColorStop(.45, 'rgba(255,80,20,.25)'); fg.addColorStop(1, 'rgba(255,60,10,0)');
+  c.fillStyle = fg; c.fillRect(0, 0, W, H);
+  // siren light leaks
+  const sl = c.createRadialGradient(0, 0, 10, 0, 0, 700); sl.addColorStop(0, 'rgba(255,40,40,.55)'); sl.addColorStop(1, 'rgba(255,40,40,0)'); c.fillStyle = sl; c.fillRect(0, 0, W, H);
+  const sb = c.createRadialGradient(W, 0, 10, W, 0, 800); sb.addColorStop(0, 'rgba(40,140,255,.6)'); sb.addColorStop(1, 'rgba(40,140,255,0)'); c.fillStyle = sb; c.fillRect(0, 0, W, H);
+  // smoke wisps
+  for (let i = 0; i < 14; i++) {
+    const x = hash(i) * W, y = 650 + hash(i + 5) * 500, r = 200 + hash(i + 9) * 300;
+    const s = c.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, 'rgba(180,190,210,.10)'); s.addColorStop(1, 'rgba(180,190,210,0)');
+    c.fillStyle = s; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // embers
+  for (let i = 0; i < 140; i++) {
+    const x = hash(i * 3) * W, y = 300 + hash(i * 7) * 800, r = .8 + hash(i * 11) * 3.2;
+    c.globalAlpha = .35 + .65 * hash(i * 13);
+    c.fillStyle = hash(i) > .3 ? '#ffb347' : '#ff6a1a'; c.shadowColor = '#ff8a2a'; c.shadowBlur = 12;
+    c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+  }
+  c.globalAlpha = 1; c.shadowBlur = 0;
+
+  // ---- host on the right with rim light ----
+  const hs = .82; const hw = 1206 * hs, hh = 1500 * hs;
+  const hx = W - hw + 130, hy = 150;
+  // back glow
+  const bgl = c.createRadialGradient(hx + hw * .5, hy + 520, 50, hx + hw * .5, hy + 520, 720);
+  bgl.addColorStop(0, 'rgba(255,140,50,.55)'); bgl.addColorStop(.5, 'rgba(60,140,255,.25)'); bgl.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = bgl; c.fillRect(hx - 300, hy - 300, hw + 600, hh + 600);
+  // rim light: draw silhouette offset in color then the photo
+  const off = document.createElement('canvas'); off.width = 1206; off.height = 1500;
+  const o = off.getContext('2d'); o.drawImage(host, 0, 0); o.globalCompositeOperation = 'source-in';
+  o.fillStyle = '#ff8a2a'; o.fillRect(0, 0, 1206, 1500);
+  const offB = document.createElement('canvas'); offB.width = 1206; offB.height = 1500;
+  const ob = offB.getContext('2d'); ob.drawImage(host, 0, 0); ob.globalCompositeOperation = 'source-in';
+  ob.fillStyle = '#4aa8ff'; ob.fillRect(0, 0, 1206, 1500);
+  c.save(); c.shadowColor = '#ff8a2a'; c.shadowBlur = 40; c.drawImage(off, hx - 8, hy - 6, hw, hh); c.restore();
+  c.save(); c.shadowColor = '#4aa8ff'; c.shadowBlur = 40; c.drawImage(offB, hx + 8, hy - 6, hw, hh); c.restore();
+  c.drawImage(host, hx, hy, hw, hh);
+  // subtle warm grade on host bottom
+  const hg = c.createLinearGradient(0, H - 260, 0, H); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(2,6,15,.85)');
+  c.fillStyle = hg; c.fillRect(0, H - 260, W, 260);
+
+  // ---- title: ҚҰТҚАРУШЫ fire-metal ----
+  const tx = 90, ty = 470;
+  c.save();
+  c.font = '172px IB'; c.letterSpacing = '4px'; c.textBaseline = 'middle';
+  // outer glow
+  c.shadowColor = 'rgba(255,110,20,.95)'; c.shadowBlur = 70; c.fillStyle = '#ff7a1a'; c.fillText('ҚҰТҚАРУШЫ', tx, ty);
+  c.shadowBlur = 0;
+  const tg = c.createLinearGradient(0, ty - 100, 0, ty + 100);
+  tg.addColorStop(0, '#fff2c4'); tg.addColorStop(.3, '#ffc35a'); tg.addColorStop(.55, '#ff8a1e'); tg.addColorStop(.8, '#e0480f'); tg.addColorStop(1, '#9e2a08');
+  c.fillStyle = tg; c.fillText('ҚҰТҚАРУШЫ', tx, ty);
+  // inner cracks / fire texture
+  c.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 0; i++) { c.strokeStyle = `rgba(120,20,0,${.15 + hash(i) * .25})`; c.lineWidth = 2 + hash(i + 1) * 3; c.beginPath(); const x = tx + hash(i + 2) * 1180; c.moveTo(x, ty - 100); c.lineTo(x + (hash(i + 3) - .5) * 60, ty + 100); c.stroke(); }
+  c.globalCompositeOperation = 'source-over';
+  c.lineWidth = 3; c.strokeStyle = 'rgba(255,240,200,.7)'; c.strokeText('ҚҰТҚАРУШЫ', tx, ty);
+  c.restore();
+  // underline bar
+  const bg2 = c.createLinearGradient(tx, 0, tx + 900, 0); bg2.addColorStop(0, '#ff7a1a'); bg2.addColorStop(1, 'rgba(255,122,26,0)');
+  c.fillStyle = bg2; c.fillRect(tx + 6, ty + 105, 900, 8);
+  // subtitle
+  c.font = '54px IX'; c.letterSpacing = '10px'; c.fillStyle = '#e8f2ff'; c.textBaseline = 'middle';
+  c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 16;
+  c.fillText(cfg.subtitle, tx + 8, ty + 170);
+  c.shadowBlur = 0;
+
+  // ---- top-left tag ----
+  c.letterSpacing = '4px';
+  c.font = '44px IB'; const tag = cfg.tag; const tw = c.measureText(tag).width + 70;
+  c.fillStyle = '#e8321e'; rr(90, 110, tw, 84, 14); c.fill();
+  c.fillStyle = '#fff'; c.fillText(tag, 125, 154);
+  // live dot
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(90 + tw + 40, 152, 14, 0, 7); c.fill();
+
+  // ---- topic (optional) ----
+  if (cfg.topic) {
+    c.font = '64px IB'; c.letterSpacing = '0px';
+    const lines = cfg.topic.split('\n');
+    const bw = Math.max(...lines.map(l => c.measureText(l).width)) + 80;
+    c.fillStyle = 'rgba(2,8,22,.82)'; rr(90, 770, bw, 60 + lines.length * 78, 22); c.fill();
+    c.strokeStyle = '#ff7a1a'; c.lineWidth = 4; c.stroke();
+    c.fillStyle = '#ffffff'; lines.forEach((l, i) => c.fillText(l, 130, 830 + i * 78));
+  }
+  // vignette
+  const v = c.createRadialGradient(W / 2, H / 2, H * .45, W / 2, H / 2, W * .75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');
+  c.fillStyle = v; c.fillRect(0, 0, W, H);
+  return true;
+}
+window.draw = draw;
+</script>
+</body>
+</html>
