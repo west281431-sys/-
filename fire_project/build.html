@@ -95,10 +95,11 @@ function stamp(c, x, y, s, a, label1, label2, col = RED) {
   if (a <= 0) return;
   const sc = lerp(2.2, 1, eOut(seg(a, 0, 1)));
   c.save(); c.globalAlpha *= clamp(a * 2); c.translate(x, y); c.rotate(-.12); c.scale(sc, sc);
-  stroke(c, col, 8); rr(c, -s, -s * .38, s * 2, s * .76, 22); c.stroke();
+  c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 30; c.fillStyle = 'rgba(255,255,255,.96)'; rr(c, -s, -s * .38, s * 2, s * .76, 22); c.fill(); c.shadowBlur = 0;
+  stroke(c, col, 10); rr(c, -s, -s * .38, s * 2, s * .76, 22); c.stroke();
   c.lineWidth = 3; rr(c, -s + 14, -s * .38 + 14, s * 2 - 28, s * .76 - 28, 14); c.stroke();
-  text(c, label1, 0, -s * .1, { f: 'IB', size: s * .2, color: col, ls: 3, maxW: s * 1.75 });
-  text(c, label2, 0, s * .15, { f: 'IX', size: s * .12, color: col, ls: 2, maxW: s * 1.75 });
+  text(c, label1, 0, -s * .08, { f: 'IB', size: s * .26, color: col, ls: 3, maxW: s * 1.75 });
+  text(c, label2, 0, s * .2, { f: 'IB', size: s * .13, color: col, ls: 2, maxW: s * 1.75 });
   c.restore();
 }
 
@@ -108,6 +109,7 @@ const SKY = [];
 const SKY2 = [];
 (function () { let x = -30, i = 0; while (x < 1110) { const w = 40 + hash(i * 5.3 + 9) * 70, h = 80 + hash(i * 2.9 + 4) * 220; SKY2.push({ x, w, h, i }); x += w + 4; i++; } })();
 const HZ = 1300;
+let CITY = null;
 function background(t) {
   // evening sky
   const g = ctx.createLinearGradient(0, 0, 0, HZ);
@@ -119,19 +121,17 @@ function background(t) {
   ctx.fillStyle = sg; ctx.fillRect(0, 0, W, HZ + 200);
   // stars
   ctx.save(); for (let i = 0; i < 60; i++) { const x = hash(i + 1) * W, y = hash(i + 2) * 520; ctx.globalAlpha = (.25 + .5 * hash(i + 3)) * (.6 + .4 * Math.sin(t * 2 + i)); ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 2, 2); } ctx.restore();
-  // far skyline (hazy)
-  ctx.save(); ctx.fillStyle = 'rgba(70,40,90,.75)';
-  SKY2.forEach(b => ctx.fillRect(b.x, HZ - b.h, b.w, b.h));
-  // near skyline with lit windows
-  SKY.forEach(b => {
-    ctx.fillStyle = '#1a1433'; ctx.fillRect(b.x, HZ - b.h, b.w, b.h);
-    for (let y = HZ - b.h + 16; y < HZ - 12; y += 26) for (let x = b.x + 8; x < b.x + b.w - 12; x += 18) {
-      const k = hash(b.i * 131 + x * .7 + y * .3); if (k > .55) { ctx.fillStyle = k > .85 ? 'rgba(255,214,140,.85)' : 'rgba(255,190,110,.45)'; ctx.fillRect(x, y, 8, 12); }
-    }
-  });
-  ctx.restore();
+  // blurred skyline (cached once)
+  if (!CITY) {
+    CITY = document.createElement('canvas'); CITY.width = W; CITY.height = HZ + 20;
+    const c = CITY.getContext('2d'); c.filter = 'blur(6px)';
+    c.fillStyle = 'rgba(70,40,90,.75)'; SKY2.forEach(b => c.fillRect(b.x, HZ - b.h, b.w, b.h));
+    SKY.forEach(b => { c.fillStyle = '#1a1433'; c.fillRect(b.x, HZ - b.h, b.w, b.h);
+      for (let y = HZ - b.h + 16; y < HZ - 12; y += 26) for (let x = b.x + 8; x < b.x + b.w - 12; x += 18) { const k = hash(b.i * 131 + x * .7 + y * .3); if (k > .55) { c.fillStyle = k > .85 ? 'rgba(255,214,140,.85)' : 'rgba(255,190,110,.45)'; c.fillRect(x, y, 8, 12); } } });
+  }
+  ctx.drawImage(CITY, 0, 0);
   // dim veil so foreground graphics stay readable
-  const veil = ctx.createLinearGradient(0, 0, 0, HZ); veil.addColorStop(0, 'rgba(6,10,30,.35)'); veil.addColorStop(1, 'rgba(6,10,30,.25)');
+  const veil = ctx.createLinearGradient(0, 0, 0, HZ); veil.addColorStop(0, 'rgba(6,10,30,.62)'); veil.addColorStop(1, 'rgba(6,10,30,.5)');
   ctx.fillStyle = veil; ctx.fillRect(0, 0, W, HZ);
   // ground
   const gg = ctx.createLinearGradient(0, HZ, 0, H); gg.addColorStop(0, '#1b1526'); gg.addColorStop(1, '#07060c');
@@ -168,21 +168,21 @@ function sHook(t) {
   const floorsF = meters / 3;                  // 3 m per floor
   const bx = 330, bw = 300;
   // small buildings (stay below 28 m)
-  const smalls = [[150, 170, 12], [830, 150, 18], [990, 110, 9]];
+  const smalls = [[95, 110, 12], [830, 150, 18], [990, 110, 9]];
   smalls.forEach(([x, w, h], i) => {
     const p = eOut(seg(t, .5 + i * .2, 1.2 + i * .2)); const hh = h * mPx * p;
-    ctx.fillStyle = 'rgba(127,220,255,.10)'; ctx.fillRect(x - w / 2, ground - hh, w, hh);
-    stroke(ctx, LINE, 3); ctx.strokeRect(x - w / 2, ground - hh, w, hh);
-    ctx.lineWidth = 1.5; for (let f = 1; f * 3 * mPx < hh; f++) { ctx.beginPath(); ctx.moveTo(x - w / 2, ground - f * 3 * mPx); ctx.lineTo(x + w / 2, ground - f * 3 * mPx); ctx.stroke(); }
-    if (p > .9) text(ctx, h + ' м', x, ground - hh - 26, { f: 'IX', size: 30, color: LINE });
+    ctx.fillStyle = '#24508f'; ctx.fillRect(x - w / 2, ground - hh, w, hh);
+    stroke(ctx, '#e6f4ff', 4); ctx.strokeRect(x - w / 2, ground - hh, w, hh);
+    ctx.fillStyle = '#ffd88a'; for (let f = 0; (f + 1) * 3 * mPx <= hh; f++) for (let k = 0; k < Math.floor((w - 20) / 40); k++) ctx.fillRect(x - w / 2 + 16 + k * 40, ground - (f + 1) * 3 * mPx + 18, 22, 26);
+    if (p > .9) { ctx.fillStyle = 'rgba(0,0,0,.7)'; rr(ctx, x - 48, ground - hh - 50, 96, 44, 12); ctx.fill(); text(ctx, h + ' м', x, ground - hh - 28, { f: 'IB', size: 30, color: '#e6f4ff' }); }
   });
   // 28 m line
   const la = seg(t, .8, 1.3);
-  ctx.save(); ctx.globalAlpha *= la; ctx.setLineDash([18, 12]); stroke(ctx, ORANGE, 4); ctx.beginPath(); ctx.moveTo(60, y28); ctx.lineTo(1020, y28); ctx.stroke(); ctx.setLineDash([]);
+  ctx.save(); ctx.globalAlpha *= la; ctx.setLineDash([22, 12]); stroke(ctx, ORANGE, 7); ctx.beginPath(); ctx.moveTo(60, y28); ctx.lineTo(1020, y28); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(6,20,44,.85)'; rr(ctx, 860, y28 - 70, 150, 58, 14); ctx.fill();
   text(ctx, '28 м', 935, y28 - 41, { f: 'IB', size: 46, color: ORANGE, glow: 16 }); ctx.restore();
   // ground
-  stroke(ctx, LINE, 3); ctx.beginPath(); ctx.moveTo(40, ground); ctx.lineTo(1040, ground); ctx.stroke();
+  stroke(ctx, '#ffffff', 4); ctx.beginPath(); ctx.moveTo(40, ground); ctx.lineTo(1040, ground); ctx.stroke();
   // main building, floor by floor
   const over = meters > 28;
   const fl = Math.floor(floorsF), part = floorsF - fl;
@@ -193,10 +193,10 @@ function sHook(t) {
     if (f === fl) { alpha = part; drop = (1 - eOut(part)) * -90; if (part <= 0) continue; }
     const fOver = (f + 1) * 3 > 28;
     ctx.save(); ctx.globalAlpha *= alpha;
-    ctx.fillStyle = fOver && over ? 'rgba(255,122,26,.30)' : (over ? 'rgba(255,122,26,.16)' : 'rgba(127,220,255,.14)');
+    ctx.fillStyle = fOver && over ? '#e8641c' : (over ? '#c9561a' : '#2f63ad');
     ctx.fillRect(bx, y + drop, bw, h);
-    stroke(ctx, over ? ORANGE2 : LINE, 3); ctx.strokeRect(bx, y + drop, bw, h);
-    ctx.lineWidth = 1.5; for (let k = 0; k < 4; k++) ctx.strokeRect(bx + 18 + k * 72, y + drop + 18, 46, 30);
+    stroke(ctx, '#ffffff', 3); ctx.strokeRect(bx, y + drop, bw, h);
+    ctx.fillStyle = over ? '#fff1d6' : '#ffd88a'; for (let k = 0; k < 4; k++) ctx.fillRect(bx + 18 + k * 72, y + drop + 16, 46, 30);
     ctx.restore();
   }
   // tower crane
@@ -349,8 +349,8 @@ function sCheck(t) {
   text(ctx, 'ТЕКСЕРУ', W / 2, 415, { f: 'IB', size: 70, color: ORANGE, glow: 20, a: seg(t, C.check + .2, C.check + .6) });
   // building with magnifier scan
   const bx = 340, by = 560, bw = 400, bh = 520;
-  ctx.save(); ctx.fillStyle = 'rgba(127,220,255,.1)'; ctx.fillRect(bx, by, bw, bh); stroke(ctx, LINE, 4); ctx.strokeRect(bx, by, bw, bh);
-  ctx.lineWidth = 1.5; for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(bx, by + i * 65); ctx.lineTo(bx + bw, by + i * 65); ctx.stroke(); }
+  ctx.save(); ctx.fillStyle = '#2f63ad'; ctx.fillRect(bx, by, bw, bh); stroke(ctx, '#ffffff', 4); ctx.strokeRect(bx, by, bw, bh);
+  ctx.fillStyle = '#ffd88a'; for (let i = 0; i < 8; i++) for (let k = 0; k < 5; k++) ctx.fillRect(bx + 22 + k * 76, by + 18 + i * 65, 44, 30);
   const sy = by + ((t - C.check) * 260 % bh);
   const g = ctx.createLinearGradient(0, sy - 60, 0, sy); g.addColorStop(0, 'rgba(61,220,132,0)'); g.addColorStop(1, 'rgba(61,220,132,.45)');
   ctx.fillStyle = g; ctx.fillRect(bx, sy - 60, bw, 60); stroke(ctx, GREEN, 4); ctx.beginPath(); ctx.moveTo(bx - 20, sy); ctx.lineTo(bx + bw + 20, sy); ctx.stroke();
@@ -371,9 +371,9 @@ function sFinal(t) {
   // blueprint building transforms to solid
   const p = eOut(seg(t, C.final, C.final + 1.4));
   const bx = 330, by = 560, bw = 420, bh = 560;
-  ctx.fillStyle = `rgba(255,122,26,${.15 + .2 * p})`; ctx.fillRect(bx, by + bh * (1 - p), bw, bh * p);
-  stroke(ctx, ORANGE2, 5); ctx.strokeRect(bx, by, bw, bh);
-  ctx.lineWidth = 2; for (let i = 1; i < 9; i++) { ctx.beginPath(); ctx.moveTo(bx, by + i * 62); ctx.lineTo(bx + bw, by + i * 62); ctx.stroke(); }
+  ctx.fillStyle = '#2f63ad'; ctx.fillRect(bx, by + bh * (1 - p), bw, bh * p);
+  ctx.fillStyle = '#ffd88a'; for (let i = 0; i < 9; i++) if (by + i * 62 >= by + bh * (1 - p)) for (let k = 0; k < 5; k++) ctx.fillRect(bx + 24 + k * 80, by + 16 + i * 62, 44, 30);
+  stroke(ctx, '#ffffff', 5); ctx.strokeRect(bx, by, bw, bh);
   // shield check
   const sp = eBack(seg(t, C.final + .8, C.final + 1.3));
   ctx.save(); ctx.translate(W / 2, 840); ctx.scale(sp, sp);
@@ -393,12 +393,12 @@ function subtitles(t) {
   for (const [a, b, s] of SUBS) {
     if (t < a - .1 || t > b + .3) continue;
     const al = Math.min(seg(t, a - .1, a + .1), 1 - seg(t, b + .05, b + .3));
-    ctx.save(); ctx.font = font('IX', 34); const lines = wrapLines(ctx, s, 960); const words = s.split(' ');
-    const shown = Math.ceil(seg(t, a, b - .1) * words.length + .001); const lh = 44, y0 = 1425 - (lines.length - 1) * lh / 2;
+    ctx.save(); ctx.font = font('IB', 38); const lines = wrapLines(ctx, s, 920); const words = s.split(' ');
+    const shown = Math.ceil(seg(t, a, b - .1) * words.length + .001); const lh = 50, y0 = 1420 - (lines.length - 1) * lh / 2;
     ctx.globalAlpha = al; let wi = 0;
     const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 50;
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(ctx, W / 2 - bw / 2, y0 - 36, bw, lines.length * lh + 26, 18); ctx.fill();
-    lines.forEach((ln, li) => { let x = W / 2 - ctx.measureText(ln).width / 2; ln.split(' ').forEach(w => { ctx.fillStyle = wi < shown ? '#fff' : 'rgba(255,255,255,.35)'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(w, x, y0 + li * lh); x += ctx.measureText(w + ' ').width; wi++; }); });
+    ctx.fillStyle = 'rgba(0,0,0,.85)'; rr(ctx, W / 2 - bw / 2, y0 - 40, bw, lines.length * lh + 30, 20); ctx.fill();
+    lines.forEach((ln, li) => { let x = W / 2 - ctx.measureText(ln).width / 2; ln.split(' ').forEach(w => { ctx.fillStyle = wi === shown - 1 ? '#ffd23f' : '#ffffff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(w, x, y0 + li * lh); x += ctx.measureText(w + ' ').width; wi++; }); });
     ctx.restore();
   }
 }
