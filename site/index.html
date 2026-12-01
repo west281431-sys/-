@@ -109,6 +109,21 @@ nav a:hover{color:var(--ink)}
 .objects{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .objects span{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:500}
 
+/* price */
+.price-chip{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(10px);border-radius:999px;padding:8px 18px;font-size:15px;margin-top:14px}
+.price-chip b{color:#E9C47E}
+.pricebox{background:var(--paper);border:1px solid var(--line);border-radius:28px;padding:44px;display:grid;grid-template-columns:1.3fr 1fr;gap:34px;align-items:center}
+.big-price{font-size:clamp(40px,6vw,64px);font-weight:800;letter-spacing:-.03em;margin:6px 0 14px}
+.big-price span{font-size:.4em;color:var(--muted);font-weight:600;margin-right:8px}
+.big-price small{font-size:.4em;color:var(--muted);font-weight:600}
+.pricebox .lead{margin-bottom:22px}
+.calc{background:var(--sand);border-radius:20px;padding:22px}
+.calc-row{display:flex;justify-content:space-between;align-items:baseline;padding:14px 4px;border-bottom:1px solid rgba(0,0,0,.08)}
+.calc-row span{color:var(--muted);font-weight:600}
+.calc-row b{font-size:19px}
+.calc-note{font-size:13px;color:var(--muted);margin-top:12px}
+@media (max-width:820px){.pricebox{grid-template-columns:1fr;padding:30px 22px}}
+
 /* steps */
 .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:34px;counter-reset:s}
 .step{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:24px 20px;position:relative}
@@ -161,6 +176,7 @@ footer{background:#14120F;color:rgba(246,235,214,.55);font-size:13px;padding:26p
     <nav>
       <a href="#why">Неге біз</a>
       <a href="#works">Жұмыстар</a>
+      <a href="#price">Баға</a>
       <a href="#steps">Кезеңдер</a>
       <a href="#contact">Байланыс</a>
     </nav>
@@ -176,6 +192,7 @@ footer{background:#14120F;color:rgba(246,235,214,.55);font-size:13px;padding:26p
   <div class="wrap">
     <img class="hero-mark" src="img/logo-mark-gold.png" alt="">
     <div class="eyebrow">Ақтау · Ремонт под ключ</div>
+    <div class="price-chip">1 м² — <b>140 000 ₸</b>-ден</div>
     <h1>Пәтеріңізді <em>кілтке дейін</em> жөндейміз</h1>
     <p>Дизайн-жоба, толық жөндеу және өз цехымызда жасалған жиһаз. Әр кезеңді Instagram-да ашық көрсетеміз.</p>
     <div class="cta-row">
@@ -188,7 +205,7 @@ footer{background:#14120F;color:rgba(246,235,214,.55);font-size:13px;padding:26p
 <div class="wrap">
   <div class="facts reveal">
     <div class="fact"><b>6 400+</b><span>Instagram-дағы оқырман</span></div>
-    <div class="fact"><b>200+</b><span>жұмыс видеосы Instagram-да</span></div>
+    <div class="fact"><b>140 000 ₸</b><span>1 м² бағасы, бастап</span></div>
     <div class="fact"><b>Өз цехы</b><span>жиһаз бен есіктер</span></div>
     <div class="fact"><b>1 команда</b><span>дизайннан кілтке дейін</span></div>
   </div>
@@ -260,6 +277,26 @@ footer{background:#14120F;color:rgba(246,235,214,.55);font-size:13px;padding:26p
     </div>
     <div class="objects reveal">
       <span>ЖК «Жасыл Дала»</span><span>«Авеню Парк»</span><span>ЖК Tuba</span><span>Club 17</span><span>«Самал»</span><span>«Зильмар»</span><span>11-шағын аудан</span><span>15-шағын аудан</span>
+    </div>
+  </div>
+</section>
+
+<section id="price" style="padding-top:0">
+  <div class="wrap">
+    <div class="pricebox reveal">
+      <div>
+        <div class="eyebrow">Баға</div>
+        <h2>Кілтке дейін жөндеу</h2>
+        <div class="big-price"><span>1 м²</span> 140 000 ₸<small>-ден</small></div>
+        <p class="lead">Нақты баға пәтердің ауданына, жағдайына және дизайн-жобаға байланысты. Бағаға не кіретінін WhatsApp арқылы нақтылап, пәтеріңізге есептеп береміз.</p>
+        <a class="btn btn-wa wa-link" href="#">Бағаны есептеу</a>
+      </div>
+      <div class="calc">
+        <div class="calc-row"><span>50 м²</span><b>7 000 000 ₸-ден</b></div>
+        <div class="calc-row"><span>70 м²</span><b>9 800 000 ₸-ден</b></div>
+        <div class="calc-row"><span>100 м²</span><b>14 000 000 ₸-ден</b></div>
+        <p class="calc-note">Мысал ретінде: аудан × 140 000 ₸</p>
+      </div>
     </div>
   </div>
 </section>
@@ -374,6 +411,10 @@ const RU = {
   "Үйіңіздің жайлылығы бізбен бірге":"Уют вашего дома — с нами",
   "Ақтауда толық жөндеу жоспарлап жүрсіз бе? WhatsApp-қа жазыңыз — жобаңызды бірге талқылайық.":"Планируете капитальный ремонт в Актау? Напишите в WhatsApp — обсудим ваш проект.",
   "Қоңырау шалу":"Позвонить",
+  "-ден":"","140 000 ₸":"от 140 000 ₸","1 м² бағасы, бастап":"цена за 1 м²","Баға":"Цена","Кілтке дейін жөндеу":"Ремонт под ключ",
+  "Нақты баға пәтердің ауданына, жағдайына және дизайн-жобаға байланысты. Бағаға не кіретінін WhatsApp арқылы нақтылап, пәтеріңізге есептеп береміз.":"Точная стоимость зависит от площади, состояния квартиры и дизайн-проекта. Что входит в цену — уточним в WhatsApp и рассчитаем для вашей квартиры.",
+  "Бағаны есептеу":"Рассчитать стоимость","7 000 000 ₸-ден":"от 7 000 000 ₸","9 800 000 ₸-ден":"от 9 800 000 ₸","14 000 000 ₸-ден":"от 14 000 000 ₸",
+  "Мысал ретінде: аудан × 140 000 ₸":"Для примера: площадь × 140 000 ₸",
   "Мекенжай":"Адрес","4-шағын аудан, 82, 1-қабат":"4 мкр, 82, 1 этаж","Жұмыс уақыты":"Время работы",
   "Түскі үзіліс 13:00–14:00":"Обед 13:00–14:00","Телефон / WhatsApp":"Телефон / WhatsApp","2GIS-те ашу":"Открыть в 2GIS","© Art Modern · Ақтау":"© Art Modern · Актау"
 };
