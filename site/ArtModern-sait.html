@@ -127,6 +127,14 @@ nav a:hover{color:var(--ink)}
 .contact .lead{margin:0 auto 30px;color:rgba(246,235,214,.75)}
 .contact .cta-row{justify-content:center}
 .ig{display:inline-flex;align-items:center;gap:10px;margin-top:22px;color:#E9C47E;text-decoration:none;font-weight:600}
+.info{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(246,235,214,.15);border-radius:18px;overflow:hidden;max-width:820px;margin:34px auto 0;text-align:left}
+.info>div{background:#24201B;padding:20px 22px}
+.info .k{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#E9C47E;margin-bottom:6px}
+.info b{display:block;font-size:17px;color:#fff}
+.info b a{text-decoration:none}
+.info small{display:block;color:rgba(246,235,214,.6);font-size:13px;margin-top:2px}
+@media (max-width:760px){.info{grid-template-columns:1fr}}
+.btn-gis{background:#fff;color:var(--ink)}
 footer{background:#14120F;color:rgba(246,235,214,.55);font-size:13px;padding:26px 0;text-align:center}
 
 /* floating WA */
@@ -291,7 +299,15 @@ footer{background:#14120F;color:rgba(246,235,214,.55);font-size:13px;padding:26p
       <a class="btn btn-wa wa-link" href="#">WhatsApp: 8 778 178 25 96</a>
       <a class="btn btn-ghost" href="tel:+77781782596">Қоңырау шалу</a>
     </div>
-    <a class="ig reveal" href="https://www.instagram.com/artmoddern_remont_aktau/" target="_blank" rel="noopener">Instagram: @artmoddern_remont_aktau →</a>
+    <div class="info reveal">
+      <div><span class="k">Мекенжай</span><b>4-шағын аудан, 82, 1-қабат</b></div>
+      <div><span class="k">Жұмыс уақыты</span><b>09:00–18:00</b><small>Түскі үзіліс 13:00–14:00</small></div>
+      <div><span class="k">Телефон / WhatsApp</span><b><a href="tel:+77781782596">+7 778 178 25 96</a></b></div>
+    </div>
+    <div class="cta-row reveal" style="margin-top:22px">
+      <a class="btn btn-gis" href="https://2gis.kz/aktau/geo/70000001116719854" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>2GIS-те ашу</a>
+    </div>
+    <a class="ig reveal" href="https://www.instagram.com/artmodern_remont/" target="_blank" rel="noopener">Instagram: @artmodern_remont →</a>
   </div>
 </section>
 
@@ -349,7 +365,9 @@ const RU = {
   "Ұсыныс бойынша 2–3 жоба ғана қабылданады. Толық шарттарын WhatsApp арқылы нақтылаңыз.":"По акции принимаем всего 2–3 проекта. Подробные условия уточняйте в WhatsApp.",
   "Үйіңіздің жайлылығы бізбен бірге":"Уют вашего дома — с нами",
   "Ақтауда толық жөндеу жоспарлап жүрсіз бе? WhatsApp-қа жазыңыз — жобаңызды бірге талқылайық.":"Планируете капитальный ремонт в Актау? Напишите в WhatsApp — обсудим ваш проект.",
-  "Қоңырау шалу":"Позвонить","© Art Modern · Ақтау":"© Art Modern · Актау"
+  "Қоңырау шалу":"Позвонить",
+  "Мекенжай":"Адрес","4-шағын аудан, 82, 1-қабат":"4 мкр, 82, 1 этаж","Жұмыс уақыты":"Время работы",
+  "Түскі үзіліс 13:00–14:00":"Обед 13:00–14:00","Телефон / WhatsApp":"Телефон / WhatsApp","2GIS-те ашу":"Открыть в 2GIS","© Art Modern · Ақтау":"© Art Modern · Актау"
 };
 const META = {
   kk: { title: "Art Modern — Ақтауда пәтерді кілтке дейін жөндеу", wa: "Сәлеметсіз бе! Сайттан жазып отырмын, пәтер жөндеу бойынша кеңес керек." },
