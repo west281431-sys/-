@@ -1,0 +1,156 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:IB;src:url('file:///usr/share/fonts/opentype/inter/Inter-Black.otf');}
+@font-face{font-family:IX;src:url('file:///usr/share/fonts/opentype/inter/Inter-ExtraBold.otf');}
+@font-face{font-family:IS;src:url('file:///usr/share/fonts/opentype/inter/Inter-SemiBold.otf');}
+html,body{margin:0;background:#000}canvas{display:block}
+</style></head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const W = 1080, H = 1920, FPS = 30, DUR = 15;
+const ctx = document.getElementById('c').getContext('2d');
+const RED = '#ff3b1f', ORANGE = '#ff7a1a', GOLD = '#ffc24a';
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, x) => a + (b - a) * x;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = x => 1 - Math.pow(1 - x, 3);
+const eInOut = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function txt(s, x, y, o = {}) {
+  ctx.save(); let sz = o.size || 60; ctx.font = `${sz}px ${o.f || 'IB'}`; ctx.letterSpacing = (o.ls || 0) + 'px';
+  if (o.maxW) while (ctx.measureText(s).width > o.maxW && sz > 12) { sz -= 2; ctx.font = `${sz}px ${o.f || 'IB'}`; }
+  ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha *= o.a === undefined ? 1 : o.a;
+  if (o.glow) { ctx.shadowColor = o.glowColor || o.color; ctx.shadowBlur = o.glow; }
+  ctx.fillStyle = o.color || '#fff'; ctx.fillText(s, x, y); ctx.restore();
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+// ---------- icons ----------
+function flame(x, y, s, t) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  const wob = Math.sin(t * 9) * .06;
+  const g = ctx.createLinearGradient(0, 60, 0, -110); g.addColorStop(0, '#ff2a12'); g.addColorStop(.6, ORANGE); g.addColorStop(1, GOLD);
+  ctx.fillStyle = g; ctx.shadowColor = ORANGE; ctx.shadowBlur = 40;
+  ctx.beginPath(); ctx.moveTo(0, 70); ctx.bezierCurveTo(-75, 60, -80, -10, -35, -50); ctx.bezierCurveTo(-30 + wob * 100, -10, -10, -20, 0, -110 + wob * 60);
+  ctx.bezierCurveTo(30, -60, 80, -30, 70, 10); ctx.bezierCurveTo(68, 50, 40, 70, 0, 70); ctx.fill();
+  ctx.shadowBlur = 0; ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.moveTo(0, 60); ctx.bezierCurveTo(-30, 55, -35, 20, -10, -5); ctx.bezierCurveTo(-5, 15, 10, 10, 12, -25); ctx.bezierCurveTo(35, 5, 35, 50, 0, 60); ctx.fill();
+  ctx.restore();
+}
+function iconTruck(x, y, s) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = RED; rr(-110, -40, 150, 80, 10); ctx.fill(); ctx.beginPath(); ctx.moveTo(40, 40); ctx.lineTo(40, -30); ctx.lineTo(90, -30); ctx.lineTo(115, 5); ctx.lineTo(115, 40); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#bfe6ff'; ctx.fillRect(55, -20, 32, 22); ctx.strokeStyle = '#ddd'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-115, -55); ctx.lineTo(30, -55); ctx.stroke(); ctx.fillStyle = '#222'; for (const k of [-70, 75]) { ctx.beginPath(); ctx.arc(k, 45, 22, 0, 7); ctx.fill(); } ctx.fillStyle = '#4aa8ff'; rr(60, -46, 26, 14, 5); ctx.fill(); ctx.restore(); }
+function iconHelmet(x, y, s) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const g = ctx.createLinearGradient(0, -90, 0, 50); g.addColorStop(0, GOLD); g.addColorStop(1, '#c47a10'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 40, 120, 22, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(-85, 40); ctx.quadraticCurveTo(-85, -95, 0, -95); ctx.quadraticCurveTo(85, -95, 85, 40); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff6d0'; ctx.fillRect(-8, -110, 16, 145); ctx.restore(); }
+function iconRing(x, y, s, t) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(Math.sin(t * 3) * .15); ctx.lineWidth = 34; for (let k = 0; k < 8; k++) { ctx.strokeStyle = k % 2 ? '#fff' : RED; ctx.beginPath(); ctx.arc(0, 0, 80, k * Math.PI / 4, (k + 1) * Math.PI / 4); ctx.stroke(); } ctx.restore(); }
+function iconBulb(x, y, s, t) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = GOLD; ctx.shadowColor = GOLD; ctx.shadowBlur = 30 + Math.sin(t * 6) * 15; ctx.beginPath(); ctx.arc(0, -20, 70, 0, 7); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#ddd'; rr(-35, 45, 70, 22, 6); ctx.fill(); rr(-30, 72, 60, 18, 6); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 95, -20 + Math.sin(a) * 95); ctx.lineTo(Math.cos(a) * 120, -20 + Math.sin(a) * 120); ctx.stroke(); } ctx.restore(); }
+
+// ---------- background ----------
+function bg(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#12060a'); g.addColorStop(.6, '#2a0a06'); g.addColorStop(1, '#050203'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const rg = ctx.createRadialGradient(W / 2, H + 100, 50, W / 2, H + 100, 1300); rg.addColorStop(0, 'rgba(255,90,20,.55)'); rg.addColorStop(1, 'rgba(255,60,10,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+  // siren glows
+  const ph = Math.sin(t * Math.PI * 2.5);
+  const s1 = ctx.createRadialGradient(0, 300, 10, 0, 300, 700); s1.addColorStop(0, `rgba(255,40,40,${.35 * Math.max(0, ph)})`); s1.addColorStop(1, 'rgba(255,40,40,0)'); ctx.fillStyle = s1; ctx.fillRect(0, 0, W, H);
+  const s2 = ctx.createRadialGradient(W, 300, 10, W, 300, 700); s2.addColorStop(0, `rgba(40,140,255,${.35 * Math.max(0, -ph)})`); s2.addColorStop(1, 'rgba(40,140,255,0)'); ctx.fillStyle = s2; ctx.fillRect(0, 0, W, H);
+  // embers
+  for (let i = 0; i < 90; i++) { const x = hash(i) * W + Math.sin(t * 1.5 + i) * 20, y = H - ((hash(i + 7) * H + t * (80 + hash(i + 3) * 140)) % (H + 50)); ctx.globalAlpha = .3 + .6 * hash(i + 9); ctx.fillStyle = hash(i) > .4 ? GOLD : ORANGE; ctx.beginPath(); ctx.arc(x, y, 1.5 + hash(i + 5) * 3, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- scenes ----------
+function hook(t) {
+  if (t > 2.9) return;
+  const a = 1 - seg(t, 2.4, 2.9);
+  ctx.save(); ctx.globalAlpha = a;
+  const fp = eBack(seg(t, .05, .5));
+  ctx.save(); ctx.translate(W / 2, 640); ctx.scale(fp, fp); flame(0, 0, 2.2, t); ctx.restore();
+  const p1 = eOut(seg(t, .35, .8)), p2 = eOut(seg(t, .6, 1.05));
+  txt('ӨРТ СӨНДІРУШІЛЕРДІҢ', W / 2 + (1 - p1) * -200, 960, { size: 74, a: p1 });
+  ctx.save(); ctx.translate(W / 2, 1080); const sc = lerp(1.5, 1, eOut(p2)); ctx.scale(sc, sc);
+  txt('ӘЛЕМІ', 0, 0, { size: 170, color: ORANGE, glow: 50, a: p2, ls: 8 }); ctx.restore();
+  ctx.restore();
+}
+const CARDS = [
+  { t: 2.6, label: 'ТЕХНИКА', sub: 'заманауи өрт сөндіру техникасы', icon: (x, y, s, t) => iconTruck(x, y, s * 1.6) },
+  { t: 4.1, label: 'ЖАТТЫҒУЛАР', sub: 'күнделікті дайындық', icon: (x, y, s, t) => iconHelmet(x, y, s * 1.4) },
+  { t: 5.6, label: 'ҚҰТҚАРУ', sub: 'нағыз ерлік сәттері', icon: (x, y, s, t) => iconRing(x, y, s * 1.4, t) },
+  { t: 7.1, label: 'КЕҢЕСТЕР', sub: 'отбасыңыздың қауіпсіздігі үшін', icon: (x, y, s, t) => iconBulb(x, y, s * 1.3, t) },
+];
+function cards(t) {
+  CARDS.forEach((c, i) => {
+    const a = c.t, b = c.t + 1.5;
+    if (t < a - .1 || t > b + .3) return;
+    const pin = eOut(seg(t, a, a + .35)), pout = eInOut(seg(t, b - .05, b + .3));
+    const x = W / 2 + (1 - pin) * W * .8 - pout * W * .8;
+    ctx.save(); ctx.translate(x, 0); ctx.rotate((1 - pin) * .08 - pout * .08);
+    ctx.fillStyle = 'rgba(20,8,6,.78)'; rr(-430, 560, 860, 760, 48); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,122,26,.9)'; ctx.lineWidth = 5; ctx.stroke();
+    const ip = eBack(seg(t, a + .1, a + .45));
+    ctx.save(); ctx.translate(0, 820); ctx.scale(ip, ip); c.icon(0, 0, 1, t); ctx.restore();
+    txt(c.label, 0, 1100, { size: 104, color: '#fff', glow: 30, glowColor: ORANGE, maxW: 780, a: seg(t, a + .15, a + .4) });
+    txt(c.sub, 0, 1200, { f: 'IS', size: 40, color: GOLD, maxW: 780, a: seg(t, a + .3, a + .55) });
+    // index dots
+    for (let k = 0; k < 4; k++) { ctx.fillStyle = k === i ? ORANGE : 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.arc(-45 + k * 30, 1270, k === i ? 9 : 7, 0, 7); ctx.fill(); }
+    ctx.restore();
+  });
+  // header above cards
+  const ha = Math.min(seg(t, 2.6, 2.9), 1 - seg(t, 8.4, 8.8));
+  if (ha > 0) txt('@firepluse аккаунтында:', W / 2, 440, { f: 'IX', size: 48, color: '#fff', a: ha });
+}
+function profile(t) {
+  const a0 = 8.6;
+  if (t < a0) return;
+  const pin = eBack(seg(t, a0, a0 + .5));
+  ctx.save(); ctx.translate(W / 2, 830); ctx.scale(pin, pin); ctx.translate(-W / 2, -830);
+  // card
+  ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(255,90,20,.6)'; ctx.shadowBlur = 60; rr(110, 470, 860, 720, 44); ctx.fill(); ctx.shadowBlur = 0;
+  // avatar with gradient ring
+  const rg = ctx.createLinearGradient(180, 540, 400, 760); rg.addColorStop(0, '#feda75'); rg.addColorStop(.5, '#d62976'); rg.addColorStop(1, '#4f5bd5');
+  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(290, 650, 112, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(290, 650, 102, 0, 7); ctx.fill();
+  ctx.fillStyle = '#1a0806'; ctx.beginPath(); ctx.arc(290, 650, 94, 0, 7); ctx.fill();
+  flame(290, 668, .62, t);
+  txt('FIRE PLUS', 610, 610, { size: 62, color: '#111', align: 'center' });
+  txt('@firepluse', 610, 685, { f: 'IS', size: 40, color: '#555', align: 'center' });
+  txt('Өрт сөндірушілер · Құтқарушылар', 540, 830, { f: 'IS', size: 36, color: '#333' });
+  txt('Техника · Жаттығулар · Кеңестер 🔥', 540, 885, { f: 'IS', size: 36, color: '#333' });
+  // follow button
+  const tap = 10.4;
+  const pressed = t >= tap;
+  const bp = t >= tap && t < tap + .18 ? .94 : 1;
+  ctx.save(); ctx.translate(540, 1050); ctx.scale(bp, bp);
+  ctx.fillStyle = pressed ? '#efefef' : '#0095f6'; rr(-360, -55, 720, 110, 22); ctx.fill();
+  txt(pressed ? 'Жазылдыңыз ✓' : 'Жазылу', 0, 2, { f: 'IX', size: 50, color: pressed ? '#111' : '#fff' });
+  ctx.restore();
+  if (t >= tap && t < tap + .6) { const d = (t - tap) / .6; ctx.strokeStyle = `rgba(0,149,246,${1 - d})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(600, 1065, 30 + d * 120, 0, 7); ctx.stroke(); }
+  ctx.restore();
+  // cursor / finger
+  const cp = eInOut(seg(t, 9.3, 10.3));
+  if (t > 9.2 && t < 11.6) {
+    const x = lerp(900, 600, cp), y = lerp(1500, 1075, cp);
+    const press = t >= 10.3 && t < 10.55 ? .9 : 1;
+    ctx.save(); ctx.translate(x, y); ctx.scale(press * 1.2, press * 1.2);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 70); ctx.lineTo(18, 54); ctx.lineTo(32, 84); ctx.lineTo(44, 78); ctx.lineTo(30, 50); ctx.lineTo(54, 50); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  // CTA
+  const ca = seg(t, 11.0, 11.4);
+  if (ca > 0) {
+    const sc = lerp(1.4, 1, eOut(ca));
+    ctx.save(); ctx.translate(W / 2, 1340); ctx.scale(sc, sc);
+    txt('ЖАЗЫЛЫҢЫЗ!', 0, 0, { size: 128, color: ORANGE, glow: 50, a: ca });
+    ctx.restore();
+    txt('@firepluse', W / 2, 1450, { f: 'IX', size: 56, color: '#fff', a: seg(t, 11.3, 11.7) });
+  }
+}
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  bg(t); hook(t); cards(t); profile(t);
+  // flashes on beats
+  for (const ft of [0.05, 2.6, 4.1, 5.6, 7.1, 8.6, 10.4, 11.0]) { const d = t - ft; if (d > 0 && d < .25) { ctx.fillStyle = `rgba(255,230,200,${(1 - d / .25) * .22})`; ctx.fillRect(0, 0, W, H); } }
+  const fade = Math.max(1 - seg(t, 0, .2), seg(t, DUR - .5, DUR));
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
+}
+window.setup = async () => { await Promise.all(['IB', 'IX', 'IS'].map(f => document.fonts.load(`40px ${f}`, 'ӘҢҒҮҰҚӨҺІ'))); return true; };
+window.renderFrame = t => { render(t); return document.getElementById('c').toDataURL('image/jpeg', .93); };
+</script></body></html>
